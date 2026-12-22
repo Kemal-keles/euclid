@@ -93,7 +93,7 @@ input[type="search"] { width: 100%; padding: 7px 10px; background: var(--bg); bo
 #tabs button[aria-selected="true"] { background: var(--hover); font-weight: 600; }
 #unitbox { color: var(--dim); white-space: nowrap; }
 select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 1px 4px; }
-#keysbtn { padding: 2px 8px; color: var(--dim); white-space: nowrap; }
+#keysbtn, #lang { padding: 2px 8px; color: var(--dim); white-space: nowrap; }
 @media (pointer: coarse) { #keysbtn { display: none; } }
 #keys { width: min(760px, 94vw); max-height: 90vh; padding: 16px 20px 20px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
 #keys::backdrop { background: #0007; }
@@ -111,7 +111,7 @@ kbd { display: inline-block; min-width: 22px; padding: 0 6px; background: var(--
 @media (max-width: 620px) {
   #bar { flex-wrap: wrap; gap: 6px; }
   nav { width: 100%; justify-content: space-between; }
-  #coord { display: none; }
+  #coord, #keysbtn { display: none; }
   #llist button { opacity: 1; }
 }
 

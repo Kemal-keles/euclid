@@ -1,5 +1,6 @@
 // "db" -> GPU'ya hazır düz tamponlar. Bütün bloklar açılır, eğriler parçalanır.
 import earcut, { deviation } from 'earcut';
+import { say } from './i18n.js';
 import { key } from './key.js';
 import { GlyphAtlas, fontFromFile, layoutMText, parseMText, parseText } from './text.js';
 
@@ -751,7 +752,7 @@ export function buildScene(db, progress = () => {}) {
         const q = [p.x, p.y, p.x + u.x * w, p.y + u.y * w, p.x + u.x * w + v.x * h, p.y + u.y * w + v.y * h, p.x + v.x * h, p.y + v.y * h];
         poly(q, true, M, st);
         const file = (db.images.get(e.imageDefHandle) || '').replace(/^.*[\\/]/, ''), H = Math.hypot(v.x, v.y) * h;
-        mtext({ text: `[Resim: ${file || '?'}]`, insertionPoint: { x: (q[0] + q[4]) / 2, y: (q[1] + q[5]) / 2 }, textHeight: H / 20, attachmentPoint: 5, direction: u }, M, { ...st, id: st.solid }, ctx);
+        mtext({ text: say('[Resim: {0}]', file || '?'), insertionPoint: { x: (q[0] + q[4]) / 2, y: (q[1] + q[5]) / 2 }, textHeight: H / 20, attachmentPoint: 5, direction: u }, M, { ...st, id: st.solid }, ctx);
         return { label: file };
       }
       case 'OLE2FRAME': {
@@ -915,7 +916,7 @@ export function buildScene(db, progress = () => {}) {
     const b = db.blocks.get(l.block);
     const model = l.block === '*MODEL_SPACE';
     if (!b || (!model && !b.entities.length)) return;
-    progress(`${model ? 'Model' : l.name} hazırlanıyor…`, i / order.length);
+    progress(say('{0} hazırlanıyor…', model ? 'Model' : l.name), i / order.length);
     const s = sample(b.entities);
     S = new Space(model ? 'Model' : l.name, s.origin);
     S.model = model; S.infinite = [];
@@ -960,7 +961,7 @@ export function buildScene(db, progress = () => {}) {
     if (cut > 0) { s.viewports.length = cut; truncated = true; }
   }
 
-  progress('Yazılar hazırlanıyor…', 0.95);
+  progress(say('Yazılar hazırlanıyor…'), 0.95);
   const lt = new Float32Array(16 * ltypes.length);
   ltypes.forEach((r, i) => lt.set(r, i * 16));
   const byHandle = new Map(layers.map((l, i) => [l.handle, i]));

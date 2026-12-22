@@ -1,3 +1,4 @@
+import { EN, getLang, locale, pickLang, say, setLang } from './i18n.js';
 import { BACKGROUND, Renderer } from './renderer.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,7 +16,7 @@ const UNITS = { __proto__: null, 0: ['br', 0], 1: ['inç', 0.0254], 2: ['ft', 0.
 
 let renderer, scene = null, active = -1, views = [], theme = 0, unit = 0;
 let tool = null, pts = [], lock = null, done = false, result = '', hover = null, selected = null, flash = null;
-let worker = null, warm = null, dirty = false, dpr = 1, original = [], fitAll = false, openId = 0;
+let worker = null, warm = null, dirty = false, dpr = 1, original = [], fitAll = false, openId = 0, opened = null;
 
 try { theme = Math.max(0, [0, 1, 2].indexOf(+localStorage.getItem('euclid.zemin'))); } catch { /* depolama kapalı olabilir */ }
 
@@ -45,21 +46,21 @@ function spawn() {
 async function openFile(file) {
   if (!file) return;
   if (!renderer) { $('toast').hidden = false; return; }
-  if (renderer.gl.isContextLost()) { toast('Ekran kartıyla bağlantı koptu. Sayfayı yenileyip dosyayı yeniden açın.', true); return; }
+  if (renderer.gl.isContextLost()) { toast(say('Ekran kartıyla bağlantı koptu. Sayfayı yenileyip dosyayı yeniden açın.'), true); return; }
   const id = ++openId, t0 = performance.now();
   stopWorker();
-  $('toast').hidden = true; $('empty').hidden = true; $('busy').hidden = false; $('busytext').textContent = 'Dosya okunuyor…';
+  $('toast').hidden = true; $('empty').hidden = true; $('busy').hidden = false; $('busytext').textContent = say('Dosya okunuyor…');
   const fail = (message) => {
     if (id !== openId) return;
     stopWorker(); $('busy').hidden = true; $('empty').hidden = !!scene;
-    toast(`${file.name} açılamadı.\n${message}`, true);
+    toast(say('{0} açılamadı.\n{1}', file.name, message), true);
   };
   let buffer;
-  try { buffer = await file.arrayBuffer(); } catch { fail('Dosya okunamadı. Taşınmış ya da başka bir program tarafından kilitlenmiş olabilir.'); return; }
-  try { await workerReady; } catch { fail('Program dosyaları yüklenemedi. Bağlantınızı denetleyip sayfayı yenileyin.'); return; }
+  try { buffer = await file.arrayBuffer(); } catch { fail(say('Dosya okunamadı. Taşınmış ya da başka bir program tarafından kilitlenmiş olabilir.')); return; }
+  try { await workerReady; } catch { fail(say('Program dosyaları yüklenemedi. Bağlantınızı denetleyip sayfayı yenileyin.')); return; }
   if (id !== openId) return;
   const w = worker = warm || spawn(); warm = null;
-  w.onerror = (e) => { e.preventDefault(); fail(e.message || 'Çözücü beklenmedik şekilde durdu.'); };
+  w.onerror = (e) => { e.preventDefault(); fail(e.message || say('Çözücü beklenmedik şekilde durdu.')); };
   w.onmessage = ({ data }) => {
     if (id !== openId) return;
     if (data.type === 'progress') $('busytext').textContent = String(data.text).slice(0, 120);
@@ -73,7 +74,7 @@ async function openFile(file) {
       stopWorker(); $('busy').hidden = true;
     }
   };
-  w.postMessage({ type: 'open', buffer }, [buffer]);
+  w.postMessage({ type: 'open', buffer, lang: getLang() }, [buffer]);
 }
 /** Her dosyadan sonra worker kapatılır: WASM belleği tümüyle geri verilir. */
 function stopWorker() {
@@ -91,25 +92,30 @@ function show(next, file, ms) {
   views = scene.spaces.map(() => null);
   unit = UNITS[scene.header.units] ? scene.header.units : 0;
   $('unit').value = String(unit); $('unitbox').hidden = false;
-  $('fname').textContent = file.name; document.title = `${file.name} — Euclid`;
-  const segs = scene.spaces.reduce((a, s) => a + s.lines.n / 2, 0);
-  $('fmeta').textContent = `${String(scene.version).slice(0, 40)} · ${size(file.size)} · ${nf(segs, 0)} çizgi parçası · ${ms < 1000 ? `${nf(ms, 0)} ms` : `${nf(ms / 1000, 1)} sn`}`;
-  $('title').title = `${file.name}\n${$('fmeta').textContent}`;
+  opened = { name: file.name, size: file.size, ms }; fileInfo();
   for (const b of document.querySelectorAll('[data-act]')) b.disabled = false;
   setTool(null); select(null); flash = null; $('q').value = ''; runSearch(); buildLayers(); buildTabs();
   $('empty').hidden = true;
   const m = scene.spaces.findIndex((s) => s.model && s.fit);
   activate(m >= 0 ? m : Math.max(0, scene.spaces.findIndex((s) => s.fit)));
-
-  const notes = [];
-  if (scene.partial) notes.push('Dikkat: dosyanın bir bölümü okunamadı. Çizim eksik olabilir; dosyayı yeniden isteyin veya indirin.');
-  const some = (list) => list.slice(0, 12).map((s) => (s.length > 80 ? s.slice(0, 80) + '…' : s)).join(', ') + (list.length > 12 ? ` ve ${nf(list.length - 12, 0)} tane daha.` : '.');
-  const sk = Object.entries(scene.skipped);
-  if (sk.length) notes.push('Gösterilemeyen: ' + some(sk.map(([k, n]) => `${n} ${SKIPPED[k] || k}`)));
-  if (scene.missingXrefs.length) notes.push('Ekli çizim (xref) bu dosyanın içinde değil: ' + some(scene.missingXrefs.map((p) => p.replace(/^.*[\\/]/, ''))));
-  if (scene.truncated) notes.push('Çizim çok büyük olduğu için bir kısmı gösterilmedi.');
-  if (!scene.spaces.some((s) => s.fit)) notes.push('Dosya açıldı ama görüntülenecek nesne yok.');
-  if (notes.length) toast(notes.join('\n'), scene.partial);
+  if (notes()) toast(notes, scene.partial);
+}
+function fileInfo() {
+  const { name, size: bytes, ms } = opened, segs = scene.spaces.reduce((a, s) => a + s.lines.n / 2, 0);
+  $('fname').textContent = name; document.title = `${name} — Euclid`;
+  $('fmeta').textContent = `${String(scene.version).slice(0, 40)} · ${size(bytes)} · ${nf(segs, 0)} ${say('çizgi parçası')} · ${ms < 1000 ? `${nf(ms, 0)} ms` : `${nf(ms / 1000, 1)} ${say('sn')}`}`;
+  $('title').title = `${name}\n${$('fmeta').textContent}`;
+}
+/** Açılan çizimle ilgili uyarılar; dil değişince yeniden yazılır. */
+function notes() {
+  const list = [], sk = Object.entries(scene.skipped);
+  const some = (names) => { const text = names.slice(0, 12).map((s) => (s.length > 80 ? s.slice(0, 80) + '…' : s)).join(', '); return names.length > 12 ? say('{0} ve {1} tane daha.', text, nf(names.length - 12, 0)) : text + '.'; };
+  if (scene.partial) list.push(say('Dikkat: dosyanın bir bölümü okunamadı. Çizim eksik olabilir; dosyayı yeniden isteyin veya indirin.'));
+  if (sk.length) list.push(say('Gösterilemeyen: {0}', some(sk.map(([k, n]) => say('{0} {1}', n, say(SKIPPED[k] || k))))));
+  if (scene.missingXrefs.length) list.push(say('Ekli çizim (xref) bu dosyanın içinde değil: {0}', some(scene.missingXrefs.map((p) => p.replace(/^.*[\\/]/, '')))));
+  if (scene.truncated) list.push(say('Çizim çok büyük olduğu için bir kısmı gösterilmedi.'));
+  if (!scene.spaces.some((s) => s.fit)) list.push(say('Dosya açıldı ama görüntülenecek nesne yok.'));
+  return list.join('\n');
 }
 
 function buildTabs() {
@@ -134,7 +140,7 @@ function keepView(force) {
 }
 function stepView(from, to) {
   const s = from.pop();
-  if (!s) { toast(from === trail ? 'Önceki görünüm yok.' : 'Sonraki görünüm yok.'); return; }
+  if (!s) { toast(from === trail ? say('Önceki görünüm yok.') : say('Sonraki görünüm yok.')); return; }
   to.push({ active, ...view() });
   stepping = true;
   if (s.active !== active) activate(s.active);
@@ -239,7 +245,7 @@ const stateNow = () => ({ active, tool, pts: pts.slice(), lock, done, layers: Ui
 function mark() { past.push(stateNow()); if (past.length > 100) past.shift(); future = []; }
 function travel(from, to) {
   const s = from.pop();
-  if (!s) { toast(from === past ? 'Geri alınacak bir şey yok.' : 'Yinelenecek bir şey yok.'); return; }
+  if (!s) { toast(from === past ? say('Geri alınacak bir şey yok.') : say('Yinelenecek bir şey yok.')); return; }
   to.push(stateNow());
   if (s.pts.length) { if (s.active !== active) activate(s.active); tool = s.tool; }
   pts = s.pts; lock = s.lock; done = s.done; hover = null;
@@ -267,16 +273,16 @@ function hint() {
   h.hidden = !tool; result = '';
   if (!tool) return;
   const all = hover ? [...pts, hover] : pts, f = lock?.index ?? null;
-  let text = tool === 'dist' ? 'Ölçülecek noktaları sırayla tıklayın.' : 'Alanın köşelerini sırayla tıklayın.';
+  let text = tool === 'dist' ? say('Ölçülecek noktaları sırayla tıklayın.') : say('Alanın köşelerini sırayla tıklayın.');
   if (pts.length) {
     let len = 0;
     for (let i = 1; i < all.length; i++) len += Math.hypot(all[i].x - all[i - 1].x, all[i].y - all[i - 1].y);
     if (tool === 'dist') {
       const a = all.at(-2), b = all.at(-1);
-      text = `Toplam ${fmtLen(len, f)}` + (a && b ? `  ·  son parça ${fmtLen(Math.hypot(b.x - a.x, b.y - a.y), f)}  (ΔX ${fmt(Math.abs(b.x - a.x))}, ΔY ${fmt(Math.abs(b.y - a.y))})` : '');
-    } else text = `Alan ${fmtArea(polyArea(all), f)}  ·  çevre ${fmtLen(len + (all.length > 2 ? Math.hypot(all[0].x - all.at(-1).x, all[0].y - all.at(-1).y) : 0), f)}`;
+      text = say('Toplam {0}', fmtLen(len, f)) + (a && b ? `  ·  ${say('son parça {0}', fmtLen(Math.hypot(b.x - a.x, b.y - a.y), f))}  (ΔX ${fmt(Math.abs(b.x - a.x))}, ΔY ${fmt(Math.abs(b.y - a.y))})` : '');
+    } else text = say('Alan {0}  ·  çevre {1}', fmtArea(polyArea(all), f), fmtLen(len + (all.length > 2 ? Math.hypot(all[0].x - all.at(-1).x, all[0].y - all.at(-1).y) : 0), f));
     result = text;
-    text += done ? '\u2003Ctrl+C: kopyala · Esc: sil' : '\u2003Enter: bitir · Ctrl+Z: geri al · Esc: sil';
+    text += '\u2003' + (done ? say('Ctrl+C: kopyala · Esc: sil') : say('Enter: bitir · Ctrl+Z: geri al · Esc: sil'));
   }
   h.textContent = text;
 }
@@ -342,21 +348,19 @@ function select(sel) {
   box.hidden = !sel;
   if (sel) {
     const s = scene.spaces[sel.index], i = sel.ent, li = s.ents.layer[i], type = scene.typeNames[s.ents.type[i]];
-    const rows = [['Tür', TYPES[type] || type], ['Katman', scene.layers[li].name]];
+    const rows = [[say('Tür'), say(TYPES[type] || type)], [say('Katman'), scene.layers[li].name]];
     const { len, area, label } = s.ents, B = s.ents.box, k = i * 4;
-    if (label[i]) rows.push([type === 'INSERT' ? 'Blok adı' : type === 'HATCH' ? 'Desen' : type === 'DIMENSION' ? 'Ölçü değeri' : 'Ad', label[i].slice(0, 255)]);
-    if (len[i] > 0) rows.push(['Uzunluk', fmtLen(len[i], sel.index)]);
-    if (area[i] > 0) rows.push(['Alan', fmtArea(area[i], sel.index)]);
-    if (/TEXT/.test(type)) {
-      const j = s.ents.text[i];
-      if (j >= 0) rows.push(['Metin', s.texts.s[j].slice(0, 10000)]);
-    }
-    copyInfo = /TEXT/.test(type) && rows.at(-1)[0] === 'Metin' ? rows.at(-1)[1] : rows.map((r) => r.join(': ')).join('\n');
+    if (label[i]) rows.push([type === 'INSERT' ? say('Blok adı') : type === 'HATCH' ? say('Desen') : type === 'DIMENSION' ? say('Ölçü değeri') : say('Ad'), label[i].slice(0, 255)]);
+    if (len[i] > 0) rows.push([say('Uzunluk'), fmtLen(len[i], sel.index)]);
+    if (area[i] > 0) rows.push([say('Alan'), fmtArea(area[i], sel.index)]);
+    const j = /TEXT/.test(type) ? s.ents.text[i] : -1, text = j >= 0 ? s.texts.s[j].slice(0, 10000) : '';
+    if (j >= 0) rows.push([say('Metin'), text]);
+    copyInfo = text || rows.map((r) => r.join(': ')).join('\n');
     const dl = el('dl');
     for (const [a, b] of rows) dl.append(el('dt', { textContent: a }), el('dd', { textContent: b }));
     box.replaceChildren(dl, el('div', { className: 'row' },
-      el('button', { textContent: 'Katmanı gizle', title: 'H', onclick: hideSelected }),
-      el('button', { textContent: 'Yalnız bu katman', title: 'Y', onclick: () => isolate(li) })));
+      el('button', { textContent: say('Katmanı gizle'), title: 'H', onclick: hideSelected }),
+      el('button', { textContent: say('Yalnız bu katman'), title: 'Y', onclick: () => isolate(li) })));
   }
   paint();
 }
@@ -373,11 +377,11 @@ function hideSelected() {
 }
 function buildLayers() {
   LAYER_ROWS.length = 0;
-  const order = scene.layers.map((_, i) => i).sort((a, b) => scene.layers[a].name.localeCompare(scene.layers[b].name, 'tr', { numeric: true }));
+  const order = scene.layers.map((_, i) => i).sort((a, b) => scene.layers[a].name.localeCompare(scene.layers[b].name, getLang(), { numeric: true }));
   $('llist').replaceChildren(...order.map((i) => {
     const l = scene.layers[i], box = el('input', { type: 'checkbox', onchange: () => setLayer(i, box.checked) }), sw = el('i');
     sw.style.background = '#' + (l.color & 0xffffff).toString(16).padStart(6, '0');
-    const li = el('li', { title: l.name }, el('label', {}, box, sw, el('span', { textContent: l.name })), el('small', { textContent: l.count ? nf(l.count, 0) : '' }), el('button', { textContent: 'yalnız', title: 'Yalnız bu katmanı göster', onclick: () => isolate(i) }));
+    const li = el('li', { title: l.name }, el('label', {}, box, sw, el('span', { textContent: l.name })), el('small', { textContent: l.count ? nf(l.count, 0) : '' }), el('button', { textContent: say('yalnız'), title: say('Yalnız bu katmanı göster'), onclick: () => isolate(i) }));
     LAYER_ROWS.push({ i, box, li, key: fold(l.name) });
     return li;
   }));
@@ -412,7 +416,7 @@ function runSearch() {
     s.texts.key ||= s.texts.s.map(fold);
     s.texts.key.forEach((k, i) => { if (k.includes(q)) { total++; if (hits.length < 300) hits.push([si, i]); } });
   });
-  $('qinfo').textContent = !q ? 'Büyük/küçük harf ve Türkçe karakter farkı gözetilmez. Enter: sonraki.' : total ? `${nf(total, 0)} sonuç${total > hits.length ? ` (ilk ${hits.length} gösteriliyor)` : ''}` : 'Sonuç yok.';
+  $('qinfo').textContent = !q ? say('Büyük/küçük harf ve Türkçe karakter farkı gözetilmez. Enter: sonraki.') : total > hits.length ? say('{0} sonuç (ilk {1} gösteriliyor)', nf(total, 0), hits.length) : total ? say('{0} sonuç', nf(total, 0)) : say('Sonuç yok.');
   $('qlist').replaceChildren(...hits.map(([si, i], n) => {
     const s = scene.spaces[si], t = s.texts.s[i].slice(0, 500), b = el('button', { textContent: t, title: t, onclick: () => goHit(n) });
     b.append(el('small', { textContent: `${s.name} · ${scene.layers[s.texts.layer[i]].name}` }));
@@ -425,7 +429,7 @@ function goHit(n) {
   if (active !== si) activate(si);
   zoomBox([b[0] - h * 8, b[1] - h * 8, b[2] + h * 8, b[3] + h * 8]);
   flash = { index: si, box: b };
-  if (L.off || L.frozen) toast(`Bu yazı kapalı bir katmanda: ${L.name}`);
+  if (L.off || L.frozen) toast(say('Bu yazı kapalı bir katmanda: {0}', L.name));
   paint();
 }
 $('q').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { searchTimer = 0; runSearch(); }, 120); };
@@ -505,18 +509,20 @@ function label(text, x, y) {
 }
 
 // ---------- Biçimleme ----------
-const nf = (n, d) => n.toLocaleString('tr-TR', { minimumFractionDigits: d === 1 ? 1 : 0, maximumFractionDigits: d });
+const nf = (n, d) => n.toLocaleString(locale(), { minimumFractionDigits: d === 1 ? 1 : 0, maximumFractionDigits: d });
 const fmt = (n) => nf(n, n >= 1000 ? 2 : n >= 1 ? 3 : 5);
 const size = (b) => (b < 1048576 ? `${nf(b / 1024, 0)} KB` : `${nf(b / 1048576, 1)} MB`);
 /** Kâğıt uzayındaki ölçüler her zaman mm kabul edilir; modeldekiler seçili birimdedir. */
 const unitOf = (index) => UNITS[index !== null && scene && !scene.spaces[index].model ? 4 : unit];
-function fmtLen(n, index) { const [u, k] = unitOf(index); return `${fmt(n)} ${u}` + (k && k !== 1 ? ` (${fmt(n * k)} m)` : ''); }
-function fmtArea(n, index) { const [u, k] = unitOf(index); return `${fmt(n)} ${u}²` + (k && k !== 1 ? ` (${fmt(n * k * k)} m²)` : ''); }
+function fmtLen(n, index) { const [u, k] = unitOf(index); return `${fmt(n)} ${say(u)}` + (k && k !== 1 ? ` (${fmt(n * k)} m)` : ''); }
+function fmtArea(n, index) { const [u, k] = unitOf(index); return `${fmt(n)} ${say(u)}²` + (k && k !== 1 ? ` (${fmt(n * k * k)} m²)` : ''); }
 
-let toastTimer;
+let toastTimer, toastText = null;
+/** text bir işlevse, dil değişince yeniden çağrılır. */
 function toast(text, err = false) {
   const t = $('toast');
-  t.firstElementChild.textContent = text; t.classList.toggle('err', err); t.hidden = false;
+  toastText = typeof text === 'function' ? text : null;
+  t.firstElementChild.textContent = toastText ? toastText() : text; t.classList.toggle('err', err); t.hidden = false;
   clearTimeout(toastTimer);
   if (!err) toastTimer = setTimeout(() => { t.hidden = true; }, 12000);
 }
@@ -545,14 +551,14 @@ window.addEventListener('beforeprint', () => {
 });
 async function savePng() {
   const blob = await pngBlob(false);
-  if (!blob) { toast('Görüntü oluşturulamadı.', true); return; }
+  if (!blob) { toast(say('Görüntü oluşturulamadı.'), true); return; }
   const url = URL.createObjectURL(blob);
   el('a', { href: url, download: $('fname').textContent.replace(/\.\w+$/, '') + ` - ${scene.spaces[active].name}.png` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 async function print() {
   const blob = await pngBlob(true);
-  if (!blob) { toast('Görüntü oluşturulamadı.', true); return; }
+  if (!blob) { toast(say('Görüntü oluşturulamadı.'), true); return; }
   const img = el('img', { src: URL.createObjectURL(blob), alt: '' });
   await img.decode();
   $('printbox').replaceChildren(img); $('printbox').className = img.naturalWidth > img.naturalHeight ? 'wide' : '';
@@ -567,6 +573,41 @@ function setTheme(t) {
   try { localStorage.setItem('euclid.zemin', String(t)); } catch { /* önemsiz */ }
   paint();
 }
+
+// ---------- Dil ----------
+/** Sayfadaki sabit metinler: [düğüm, nitelik, Türkçesi] */
+const STATIC = [];
+for (const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); walk.nextNode();) {
+  const n = walk.currentNode;
+  if (n.parentNode.tagName !== 'SCRIPT' && EN[n.data.trim()]) STATIC.push([n, '', n.data]);
+}
+for (const name of ['title', 'aria-label', 'placeholder']) for (const n of document.querySelectorAll(`[${name}]`)) if (EN[n.getAttribute(name)]) STATIC.push([n, name, n.getAttribute(name)]);
+
+const offline = !!embedded && !/^https?:$/.test(location.protocol); // file: veya Android'de content:
+function applyLang(l) {
+  setLang(l); document.documentElement.lang = l;
+  for (const [n, name, raw] of STATIC) {
+    const text = raw.replace(raw.trim(), (s) => say(s));
+    if (name) n.setAttribute(name, text); else n.data = text;
+  }
+  Object.assign($('lang'), l === 'tr' ? { lang: 'en', textContent: 'English', title: 'Switch to English' } : { lang: 'tr', textContent: 'Türkçe', title: "Türkçe'ye geç" });
+  if (offline) $('offinfo').textContent = say('İnternetsiz sürüm: Euclid {0}. Bu dosyayı istediğiniz bilgisayara veya USB belleğe kopyalayabilirsiniz.', `${__VERSION__} ${__SERIES__}`);
+  if (!$('busy').hidden) $('busytext').textContent = say('Açılıyor…');
+  if (!scene) return;
+  fileInfo(); hint();
+  if (selected) select(selected);
+  const filter = $('lfilter').value, at = hitAt, box = flash;
+  buildLayers(); $('lfilter').value = filter; $('lfilter').oninput();
+  runSearch(); if (at < hits.length) { hitAt = at; flash = box; }
+  if (lastPos) coords(lastPos);
+  if (toastText) $('toast').firstElementChild.textContent = toastText();
+}
+$('lang').onclick = () => {
+  const l = getLang() === 'tr' ? 'en' : 'tr';
+  try { localStorage.setItem('euclid.dil', l); } catch { /* önemsiz */ }
+  applyLang(l);
+  if (scene) glc.focus({ preventScroll: true }); // Enter düğmeye değil, süren ölçüye gitsin
+};
 
 // ---------- Girdiler ----------
 const ACTIONS = {
@@ -618,7 +659,7 @@ glc.onpointerup = glc.onpointercancel = (e) => {
 };
 function pan(dx, dy) { keepView(); const v = view(); v.x -= dx / v.s; v.y += dy / v.s; fitAll = false; paint(); }
 function coords(p) {
-  const fr = frameFor(tool && lock ? lock.vp : viewportAt(...p)), s = scene.spaces[fr.index], [x, y] = tool && hover ? [hover.x, hover.y] : fr.in(...p), f = (n) => n.toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  const fr = frameFor(tool && lock ? lock.vp : viewportAt(...p)), s = scene.spaces[fr.index], [x, y] = tool && hover ? [hover.x, hover.y] : fr.in(...p), f = (n) => n.toLocaleString(locale(), { minimumFractionDigits: 3, maximumFractionDigits: 3 });
   $('coord').textContent = `X ${f(x + s.origin[0])}   Y ${f(y + s.origin[1])}`;
 }
 glc.addEventListener('wheel', (e) => {
@@ -639,7 +680,7 @@ document.addEventListener('copy', (e) => {
   const text = tool && pts.length > 1 ? result : copyInfo;
   if (!text || /INPUT|SELECT/.test(e.target.tagName) || String(getSelection())) return;
   e.preventDefault(); e.clipboardData.setData('text/plain', text);
-  toast('Panoya kopyalandı.');
+  toast(say('Panoya kopyalandı.'));
 });
 window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, typing = /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'checkbox';
@@ -690,6 +731,11 @@ function resize() {
   for (const c of [glc, over]) { c.width = Math.max(1, Math.round(W * dpr)); c.height = Math.max(1, Math.round(H * dpr)); }
   dirty = false; frame();
 }
+{
+  let saved = null;
+  try { saved = localStorage.getItem('euclid.dil'); } catch { /* depolama kapalı olabilir */ }
+  applyLang(pickLang(saved, navigator.languages));
+}
 setTheme(theme);
 try {
   renderer = new Renderer(glc);
@@ -697,7 +743,7 @@ try {
   let lost = -Infinity;
   glc.addEventListener('webglcontextlost', (e) => { // bir dakika içinde ikinci kez: aynı çizimi yükleyip kartı yeniden düşürme
     if (performance.now() - lost > 60000) e.preventDefault();
-    else toast('Ekran kartı bu çizimi kaldıramadı. Sayfayı yenileyip başka bir dosya deneyin.', true);
+    else toast(say('Ekran kartı bu çizimi kaldıramadı. Sayfayı yenileyip başka bir dosya deneyin.'), true);
     lost = performance.now();
   });
   glc.addEventListener('webglcontextrestored', () => { renderer.gpu = []; renderer.textures = []; renderer.init(); if (scene) renderer.load(scene); paint(); });
@@ -710,10 +756,7 @@ try {
 window.launchQueue?.setConsumer(async ({ files }) => { if (files?.length) openFile(await files[0].getFile()); });
 
 // ---------- İnternetsiz kullanım ----------
-if (embedded && !/^https?:$/.test(location.protocol)) { // file: veya Android'de content:
-  $('offinfo').textContent = `İnternetsiz sürüm: Euclid ${__VERSION__} ${__SERIES__}. Bu dosyayı istediğiniz bilgisayara veya USB belleğe kopyalayabilirsiniz.`;
-  $('dl').hidden = true;
-}
+$('dl').hidden = offline;
 if (!embedded && 'serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => { /* çevrimdışı kullanım olmaz, uygulama çalışır */ });
   // Eski adresler (ozalit, hizli-dwg) kapandı: tarayıcıda kalan eski sürüm orada açılmayı sürdürmesin.

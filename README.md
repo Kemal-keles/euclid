@@ -8,7 +8,7 @@
 
 Kurulum ve hesap gerekmez. Dosyanız bilgisayarınızdan çıkmaz.
 
-[**Siteyi aç**](https://kemal-keles.github.io/euclid/) &nbsp;·&nbsp; [**Bilgisayara indir**](https://github.com/Kemal-keles/euclid/releases/latest/download/Euclid.html) &nbsp;·&nbsp; [Sorun bildir](https://github.com/Kemal-keles/euclid/issues/new/choose) &nbsp;·&nbsp; [English](#english)
+[**Siteyi aç**](https://kemal-keles.github.io/euclid/) &nbsp;·&nbsp; [**Bilgisayara indir**](https://github.com/Kemal-keles/euclid/releases/latest/download/Euclid.html) &nbsp;·&nbsp; [Sorun bildir](https://github.com/Kemal-keles/euclid/issues/new/choose) &nbsp;·&nbsp; [English](README.en.md)
 
 [![Derleme ve test](https://github.com/Kemal-keles/euclid/actions/workflows/pages.yml/badge.svg)](https://github.com/Kemal-keles/euclid/actions/workflows/pages.yml)
 [![Sürüm](https://img.shields.io/github/v/release/Kemal-keles/euclid?label=s%C3%BCr%C3%BCm&color=f0a63a)](https://github.com/Kemal-keles/euclid/releases/latest)
@@ -42,6 +42,7 @@ Web sürümü kendini günceller; yenisi, açık Euclid sekmelerini kapatıp sit
 - **Yazı:** Türkçe karakterler (eski Windows-1254 dosyalar dahil) ve çizim içinde arama
 - **Klavye:** `Ctrl+Z` ile geri alma, önceki görünüme dönme, paftalar arasında gezinme, sonucu kopyalama; tam liste için `F1`
 - **Çıktı:** PNG kaydetme, yazdırma ve PDF
+- **Dil:** Türkçe ve İngilizce; tarayıcınızın diline göre açılır, sağ alttaki düğmeyle değişir
 - **Hız:** 74 MB'lık, 400 bin çizgilik bir DXF yaklaşık 1,4 saniyede açılır (RTX 3070 Ti'lı masaüstünde ölçüldü; zayıf ofis bilgisayarlarında ölçülmedi)
 
 <details>
@@ -101,6 +102,7 @@ npm run build   # dist/ ve dist/euclid.html
 | `src/build.js` | Bu yapıyı ekran kartı tamponlarına dönüştürür |
 | `src/renderer.js` | WebGL2 ile çizer |
 | `src/worker.js` | Çözme işini ayrı bir iş parçacığında yürütür |
+| `src/i18n.js` | Arayüzün İngilizce karşılıkları |
 | `test/make_samples.py` | Örnek çizimler üretir (`ezdxf` gerekir) |
 
 Hata bildirimleri ve katkılar için [Issues](https://github.com/Kemal-keles/euclid/issues) sayfasını kullanın. Bu sayfa herkese açıktır; gizli bir projeyi eklemeyin.
@@ -108,11 +110,3 @@ Hata bildirimleri ve katkılar için [Issues](https://github.com/Kemal-keles/euc
 ## Lisans
 
 [GPL-3.0-or-later](LICENSE). DWG okuma [libredwg-web](https://github.com/mlightcad/libredwg-web) ([LibreDWG](https://www.gnu.org/software/libredwg/), GPL-3.0), dolgu üçgenleme [earcut](https://github.com/mapbox/earcut) (ISC) ile yapılır. DWG ve AutoCAD, Autodesk'in ticari markalarıdır; bu projenin Autodesk ile ilgisi yoktur.
-
----
-
-## English
-
-**Euclid is a fast, free DWG/DXF viewer that runs entirely in your browser.** Files never leave your computer.
-
-[Open the site](https://kemal-keles.github.io/euclid/) or [download the single-file offline version](https://github.com/Kemal-keles/euclid/releases/latest/download/Euclid.html) (about 3 MB, no installation). It has layers, layouts and viewports, distance and area measuring with snapping, text search, PNG export and printing. The interface is in Turkish. DWG decoding uses LibreDWG and has only been tried with one real project (DWG 2018) so far, so verify critical dimensions against the authoritative drawing. Licensed under GPL-3.0-or-later.

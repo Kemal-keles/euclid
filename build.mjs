@@ -24,8 +24,8 @@ cpSync('public', 'dist', { recursive: true });
 cpSync(WASM, 'dist/libredwg-web.wasm');
 // Lisans metni ve kullanılan kitaplıkların bildirimleri yayınla birlikte dağıtılır.
 const libre = JSON.parse(readFileSync('node_modules/@mlightcad/libredwg-web/package.json', 'utf8')).version;
-const notice = `Euclid ${version} ${series} · GPL-3.0-or-later, garanti verilmez · kaynak kod ve lisans: https://github.com/Kemal-keles/euclid
-İçindekiler: LibreDWG / libredwg-web ${libre} · GPL-3.0 · https://github.com/mlightcad/libredwg-web
+const notice = `Euclid ${version} ${series} · GPL-3.0-or-later, garanti verilmez (no warranty) · kaynak kod ve lisans (source and licence): https://github.com/Kemal-keles/euclid
+İçindekiler (includes): LibreDWG / libredwg-web ${libre} · GPL-3.0 · https://github.com/mlightcad/libredwg-web
 earcut:
 ${readFileSync('node_modules/earcut/LICENSE', 'utf8').replace(/\r\n/g, '\n').trim()}`;
 writeFileSync('dist/LICENSE.txt', `${notice}\n\n${'='.repeat(70)}\n\n${readFileSync('LICENSE', 'utf8')}`);
