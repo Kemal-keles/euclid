@@ -24,8 +24,8 @@ jobs:
       - run: npm run build
       - uses: actions/upload-artifact@v4
         with:
-          name: hizli-dwg
-          path: dist/hizli-dwg.html
+          name: ozalit
+          path: dist/ozalit.html
       - if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
