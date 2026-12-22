@@ -1,58 +1,112 @@
+<div align="center">
+
+<img src="public/icon.svg" width="84" alt="">
+
 # Ozalit
 
-Tarayıcıda çalışan, hızlı ve hafif **DWG / DXF görüntüleyici**. Şartname ve proje eklerindeki çizimleri AutoCAD kurmadan açmak, ölçmek ve yazdırmak için. Adını, projelerin mavi zeminli kopyasından alır.
+**DWG ve DXF çizimlerini tarayıcıda açan hızlı, ücretsiz görüntüleyici**
 
-**Aç:** https://kemal-keles.github.io/ozalit/
+Kurulum ve hesap gerekmez. Dosyanız bilgisayarınızdan çıkmaz.
 
-- **Dosyanız bilgisayarınızdan çıkmaz.** Çizim tarayıcının içinde çözülür, hiçbir yere yüklenmez.
-- **Kurulum yok.** İlk açılıştan sonra internetsiz de çalışır; Chrome ve Edge'de uygulama olarak yüklenebilir.
-- **Tek dosyalık sürüm** (`ozalit.html`, yaklaşık 3 MB): https://kemal-keles.github.io/ozalit/ozalit.html adresini farklı kaydedin, çift tıklayıp kullanın. İnternete kapalı ortamlar için uygundur; bu sürümde ağ erişimi tümüyle kapalıdır.
+[**Siteyi aç**](https://kemal-keles.github.io/ozalit/) &nbsp;·&nbsp; [**Bilgisayara indir**](https://github.com/Kemal-keles/ozalit/releases/latest/download/Ozalit.html) &nbsp;·&nbsp; [Sorun bildir](https://github.com/Kemal-keles/ozalit/issues/new/choose) &nbsp;·&nbsp; [English](#english)
 
-## Neler yapar
+[![Derleme ve test](https://github.com/Kemal-keles/ozalit/actions/workflows/pages.yml/badge.svg)](https://github.com/Kemal-keles/ozalit/actions/workflows/pages.yml)
+[![Sürüm](https://img.shields.io/github/v/release/Kemal-keles/ozalit?label=s%C3%BCr%C3%BCm&color=f0a63a)](https://github.com/Kemal-keles/ozalit/releases/latest)
+[![Lisans: GPL-3.0](https://img.shields.io/badge/lisans-GPL--3.0--or--later-39424d)](LICENSE)
 
-| | |
-|---|---|
-| Dosya | DWG (R13 – 2018 biçimi), DXF (metin ve ikili), DWT, DWS |
-| Görünüm | Model ve pafta sekmeleri, görünüm pencereleri, katman aç/kapat, koyu / açık / siyah-beyaz zemin |
-| Ölçü | Mesafe ve alan; uç, orta ve merkez noktalarını yakalar |
-| Bilgi | Tıklanan nesnenin türü, katmanı, uzunluğu, alanı |
-| Yazı | Türkçe karakterler (eski Windows-1254 dosyalar dahil), çizim içinde arama |
-| Çıktı | PNG kaydetme, yazdırma / PDF |
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/ekran-acik.png">
+  <img src="docs/ekran-koyu.png" width="960" alt="Ozalit'te açık bir kat planı: sağda katman listesi, salonun üzerinde alan ölçümü">
+</picture>
 
-### Kısayollar
+</div>
 
-Tekerlek: yakınlaştır · Sürükle: kaydır · Çift tık veya `F`: sığdır · `M`: mesafe · `A`: alan · `Ctrl+F`: ara · `L`: katmanlar · `B`: zemin · `Ctrl+O`: dosya aç · `Ctrl+P`: yazdır · `Esc`: vazgeç
+Şartname ve proje eklerindeki çizimleri AutoCAD kurmadan açmak, ölçmek ve yazdırmak için yapıldı. Adını, projelerin mavi zeminli kopyasından alır.
 
-## Hız
+## Kullanım
 
-RTX 3070 Ti'lı bir masaüstünde ölçüldü: 74 MB'lık, 400 bin çizgilik (1,4 milyon parça) bir DXF yaklaşık 1,4 saniyede açılıyor, bir kare yaklaşık 1 ms'de çiziliyor. Daha zayıf ofis bilgisayarlarında ölçülmedi.
+| | Nasıl | İnternet |
+|---|---|---|
+| **Web** | [Siteyi](https://kemal-keles.github.io/ozalit/) açın, dosyayı pencereye bırakın. | İlk açılışta gerekir, sonra internetsiz de açılır. Tarayıcı verileri silinirse yeniden gerekir. |
+| **Yerel** | [`Ozalit.html`](https://github.com/Kemal-keles/ozalit/releases/latest/download/Ozalit.html) dosyasını indirin (yaklaşık 3 MB), çift tıklayın. USB bellekle taşınabilir. | Hiç gerekmez. |
+| **Uygulama** | Chrome veya Edge'de sitedeki **Uygulama olarak yükle** düğmesine basın. `.dwg` ve `.dxf` dosyalarını sağ tık → *Birlikte aç* ile de açabilirsiniz. | Yüklerken gerekir, sonrası web ile aynıdır. |
 
-## Bilinen eksikler
+Web sürümü kendini günceller; yenisi, açık Ozalit sekmelerini kapatıp siteyi tekrar açınca gelir. Yerel dosya güncellenmez, yenisini indirmeniz gerekir.
+
+## Özellikler
+
+- **Dosya:** DWG (R13 – 2018 biçimi), DXF (metin ve ikili), DWT, DWS
+- **Görünüm:** model ve pafta sekmeleri, görünüm pencereleri, katman aç/kapat, koyu / açık / siyah-beyaz zemin
+- **Ölçü:** mesafe ve alan; uç, orta ve merkez noktalarını yakalar
+- **Nesne bilgisi:** tıklanan nesnenin türü, katmanı, uzunluğu ve alanı
+- **Yazı:** Türkçe karakterler (eski Windows-1254 dosyalar dahil) ve çizim içinde arama
+- **Çıktı:** PNG kaydetme, yazdırma ve PDF
+- **Hız:** 74 MB'lık, 400 bin çizgilik bir DXF yaklaşık 1,4 saniyede açılır (RTX 3070 Ti'lı masaüstünde ölçüldü; zayıf ofis bilgisayarlarında ölçülmedi)
+
+<details>
+<summary><b>Klavye ve fare kısayolları</b></summary>
+
+| Tuş | İş | Tuş | İş |
+|---|---|---|---|
+| Tekerlek | Yakınlaştır | `Ctrl+O` | Dosya aç |
+| Sürükle | Kaydır | `Ctrl+F` | Yazı ara |
+| Çift tık, `F` | Ekrana sığdır | `Ctrl+P` | Yazdır |
+| `M` | Mesafe ölç | `L` | Katmanlar |
+| `A` | Alan ölç | `B` | Zemin |
+| `Backspace` | Son ölçü noktasını sil | `Esc` | Vazgeç |
+
+</details>
+
+## Gizlilik ve güvenlik
+
+- Çizim yalnızca tarayıcının içinde çözülür, hiçbir yere yüklenmez. Hesap, çerez, reklam ve kullanım takibi yoktur.
+- Dosyayı çözen bölüm ayrı bir iş parçacığında çalışır. Ağ işlevleri baştan kapatılır, tarayıcının güvenlik ilkesi (CSP) de başka bir siteye bağlanmasını engeller. Her dosyadan sonra tümüyle kapatılıp yenilenir.
+- Yerel dosyada ağ erişimi bütün program için kapalıdır.
+- Bağımlılıklar ve derleme adımları sürüm ve özet değeriyle sabitlenmiştir.
+
+Güvenlik açığı bildirmek için [SECURITY.md](SECURITY.md) dosyasına bakın.
+
+## Bilinen sınırlar
+
+> [!IMPORTANT]
+> DWG okuma şimdiye kadar tek bir gerçek projeyle (DWG 2018) denendi; eski sürümler henüz gerçek dosyayla sınanmadı. Resmî metraj, imalat veya teklif için ölçüleri yetkili çizimden doğrulayın.
 
 - 3B katı modeller, eklentilere özgü (proxy) nesneler ve PDF altlıkları gösterilmez. Gösterilemeyen türler ekranda yazılır.
 - Eklenmiş resimlerin yalnızca çerçevesi ve dosya adı görünür. Ayrı dosyadaki xref çizimleri açılmaz, adları bildirilir.
 - Wipeout maskeleri, xref/blok kırpma, çizim sırası ve çizgi kalınlıkları uygulanmaz.
 - SHX yazı tipleri yerine Arial kullanılır; yazı genişlikleri AutoCAD'den biraz farklı olabilir.
+- Milyonlarca nesne üreten ya da aynı yere yüzlerce kat binen çizimlerin fazlası gösterilmez; bu durumda ekranda uyarı çıkar.
 - DOS döneminden kalma (kod sayfası 857) DXF dosyalarında Türkçe harfler yanlış çıkabilir.
-- DWG çözümü [LibreDWG](https://www.gnu.org/software/libredwg/) ile yapılır. Otomatik testler DXF örnekleriyle çalışır; **gerçek DWG dosyalarıyla sistemli bir test henüz yapılmadı.**
-
-Resmî metraj, imalat veya teklif için ölçüleri yetkili çizimden doğrulayın.
 
 ## Geliştirme
 
-```
-npm install
+Node.js 22 veya üstü gerekir.
+
+```sh
+npm ci --ignore-scripts
 npm run dev     # http://localhost:5173
 npm test
 npm run build   # dist/ ve dist/ozalit.html
 ```
 
-`src/dxf.js` ve `src/dwg.js` dosyayı ortak bir yapıya çevirir, `src/build.js` bunu ekran kartı tamponlarına dönüştürür, `src/renderer.js` WebGL2 ile çizer. Çözme işi ayrı bir iş parçacığında (`src/worker.js`) yapılır. `test/make_samples.py` örnek çizimler üretir (`ezdxf` gerekir).
+| Dosya | Görevi |
+|---|---|
+| `src/dxf.js`, `src/dwg.js` | Dosyayı ortak bir yapıya çevirir |
+| `src/build.js` | Bu yapıyı ekran kartı tamponlarına dönüştürür |
+| `src/renderer.js` | WebGL2 ile çizer |
+| `src/worker.js` | Çözme işini ayrı bir iş parçacığında yürütür |
+| `test/make_samples.py` | Örnek çizimler üretir (`ezdxf` gerekir) |
+
+Hata bildirimleri ve katkılar için [Issues](https://github.com/Kemal-keles/ozalit/issues) sayfasını kullanın. Bu sayfa herkese açıktır; gizli bir projeyi eklemeyin.
 
 ## Lisans
 
-GPL-3.0-or-later. DWG okuma [libredwg-web](https://github.com/mlightcad/libredwg-web) (LibreDWG, GPL-3.0), dolgu üçgenleme [earcut](https://github.com/mapbox/earcut) (ISC) ile yapılır. DWG ve AutoCAD, Autodesk'in ticari markalarıdır; bu projenin Autodesk ile ilgisi yoktur.
+[GPL-3.0-or-later](LICENSE). DWG okuma [libredwg-web](https://github.com/mlightcad/libredwg-web) ([LibreDWG](https://www.gnu.org/software/libredwg/), GPL-3.0), dolgu üçgenleme [earcut](https://github.com/mapbox/earcut) (ISC) ile yapılır. DWG ve AutoCAD, Autodesk'in ticari markalarıdır; bu projenin Autodesk ile ilgisi yoktur.
 
 ---
 
-**English:** A fast, lightweight DWG/DXF viewer that runs entirely in the browser. Files never leave your computer. WebGL2 renderer, layers, layouts, measuring, search, PNG export and printing. The UI is in Turkish. Works offline as a PWA or as a single HTML file. Licensed under GPL-3.0-or-later.
+## English
+
+**Ozalit is a fast, free DWG/DXF viewer that runs entirely in your browser.** Files never leave your computer.
+
+[Open the site](https://kemal-keles.github.io/ozalit/) or [download the single-file offline version](https://github.com/Kemal-keles/ozalit/releases/latest/download/Ozalit.html) (about 3 MB, no installation). It has layers, layouts and viewports, distance and area measuring with snapping, text search, PNG export and printing. The interface is in Turkish. DWG decoding uses LibreDWG and has only been tried with one real project (DWG 2018) so far, so verify critical dimensions against the authoritative drawing. Licensed under GPL-3.0-or-later.
