@@ -9,25 +9,28 @@ on:
 permissions:
   contents: read
 
+# Yayınlar gönderim sırasıyla yapılır: eski bir sürüm yenisinin üstüne çıkamaz.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+# Eylemler etiketle değil commit özetiyle sabitlenir: etiket sonradan başka koda yönlendirilebilir.
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 22
-      - run: npm install --ignore-scripts --no-audit --no-fund
-      # esbuild'in kendi kurulum betiği dışında hiçbir paket betiği çalıştırılmaz
-      - run: npm rebuild esbuild
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # Sürümler ve özetleri package-lock.json'da; hiçbir paketin kurulum betiği çalıştırılmaz.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm test
       - run: npm run build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ozalit
-          path: dist/ozalit.html
       - if: github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist
 
@@ -41,8 +44,6 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
-    concurrency:
-      group: pages
     steps:
       - id: pages
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
