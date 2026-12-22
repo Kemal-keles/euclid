@@ -6,30 +6,38 @@ const act = (name) => document.querySelector(`[data-act="${name}"]`);
 const glc = $('gl'), over = $('over'), ctx = over.getContext('2d'), stage = $('stage');
 
 const TYPES = {
-  LINE: 'Çizgi', LWPOLYLINE: 'Çoklu çizgi', POLYLINE2D: 'Çoklu çizgi', POLYLINE3D: '3B çoklu çizgi', CIRCLE: 'Daire', ARC: 'Yay', ELLIPSE: 'Elips', SPLINE: 'Eğri (spline)',
+  __proto__: null, LINE: 'Çizgi', LWPOLYLINE: 'Çoklu çizgi', POLYLINE2D: 'Çoklu çizgi', POLYLINE3D: '3B çoklu çizgi', CIRCLE: 'Daire', ARC: 'Yay', ELLIPSE: 'Elips', SPLINE: 'Eğri (spline)',
   TEXT: 'Yazı', MTEXT: 'Çok satırlı yazı', ATTDEF: 'Nitelik tanımı', INSERT: 'Blok', DIMENSION: 'Ölçü', HATCH: 'Tarama', SOLID: 'Dolu alan', TRACE: 'Dolu alan', '3DFACE': '3B yüz',
   POINT: 'Nokta', LEADER: 'Lider', MULTILEADER: 'Çoklu lider', MLINE: 'Çoklu paralel çizgi', VIEWPORT: 'Görünüm penceresi', ACAD_TABLE: 'Tablo', IMAGE: 'Resim', XLINE: 'Sonsuz çizgi', RAY: 'Işın', OLE2FRAME: 'OLE nesnesi', TOLERANCE: 'Tolerans',
 };
-const SKIPPED = { '3DSOLID': '3B katı', REGION: 'bölge (region)', BODY: '3B gövde', ACAD_PROXY_ENTITY: 'özel uygulama nesnesi (proxy)', OLE2FRAME: 'OLE içeriği (yalnız çerçevesi çizildi)', SHAPE: 'şekil (shape)', MESH: '3B ağ', SURFACE: '3B yüzey' };
-const UNITS = { 0: ['br', 0], 1: ['inç', 0.0254], 2: ['ft', 0.3048], 4: ['mm', 0.001], 5: ['cm', 0.01], 6: ['m', 1], 7: ['km', 1000] };
+const SKIPPED = { __proto__: null, '3DSOLID': '3B katı', REGION: 'bölge (region)', BODY: '3B gövde', ACAD_PROXY_ENTITY: 'özel uygulama nesnesi (proxy)', OLE2FRAME: 'OLE içeriği (yalnız çerçevesi çizildi)', SHAPE: 'şekil (shape)', MESH: '3B ağ', SURFACE: '3B yüzey' };
+const UNITS = { __proto__: null, 0: ['br', 0], 1: ['inç', 0.0254], 2: ['ft', 0.3048], 4: ['mm', 0.001], 5: ['cm', 0.01], 6: ['m', 1], 7: ['km', 1000] };
 
 let renderer, scene = null, active = -1, views = [], theme = 0, unit = 0;
 let tool = null, pts = [], lock = null, hover = null, selected = null, flash = null;
 let worker = null, warm = null, dirty = false, dpr = 1, original = [], fitAll = false, openId = 0;
 
-try { theme = +localStorage.getItem('ozalit.zemin') || 0; } catch { /* depolama kapalı olabilir */ }
+try { theme = Math.max(0, [0, 1, 2].indexOf(+localStorage.getItem('ozalit.zemin'))); } catch { /* depolama kapalı olabilir */ }
 
 // ---------- Worker ----------
 const embedded = $('worker-src');
-async function embeddedWasm() {
+const download = async (name) => { const r = await fetch(name); if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`); return r; };
+async function loadWasm() {
+  if (!embedded) return (await download('libredwg-web.wasm')).arrayBuffer();
   const bin = atob($('wasm-gz').textContent), bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
+// Çözücü blob'dan başlatılır: böylece sayfanın güvenlik ilkesi (CSP) onun için de geçerli olur.
+// Adresten başlatılan bir worker, GitHub Pages'te ilkesiz çalışır ve ağa çıkabilirdi.
+let workerUrl;
+const workerReady = (async () => {
+  const js = embedded ? embedded.textContent : await (await download('worker.js')).text();
+  workerUrl = URL.createObjectURL(new Blob([js], { type: 'text/javascript' }));
+})();
 function spawn() {
-  const w = embedded ? new Worker(URL.createObjectURL(new Blob([embedded.textContent], { type: 'text/javascript' }))) : new Worker('worker.js');
-  if (embedded) w.ready = embeddedWasm().then((wasm) => w.postMessage({ type: 'warm', wasm }, [wasm]));
-  else { w.ready = Promise.resolve(); w.postMessage({ type: 'warm' }); }
+  const w = new Worker(workerUrl);
+  loadWasm().then((wasm) => w.postMessage({ type: 'wasm', wasm }, [wasm]), () => w.postMessage({ type: 'wasm' }));
   w.addEventListener('error', () => { if (warm === w) warm = null; });
   return w;
 }
@@ -37,6 +45,7 @@ function spawn() {
 async function openFile(file) {
   if (!file) return;
   if (!renderer) { $('toast').hidden = false; return; }
+  if (renderer.gl.isContextLost()) { toast('Ekran kartıyla bağlantı koptu. Sayfayı yenileyip dosyayı yeniden açın.', true); return; }
   const id = ++openId, t0 = performance.now();
   stopWorker();
   $('toast').hidden = true; $('empty').hidden = true; $('busy').hidden = false; $('busytext').textContent = 'Dosya okunuyor…';
@@ -47,13 +56,14 @@ async function openFile(file) {
   };
   let buffer;
   try { buffer = await file.arrayBuffer(); } catch { fail('Dosya okunamadı. Taşınmış ya da başka bir program tarafından kilitlenmiş olabilir.'); return; }
+  try { await workerReady; } catch { fail('Program dosyaları yüklenemedi. Bağlantınızı denetleyip sayfayı yenileyin.'); return; }
   if (id !== openId) return;
   const w = worker = warm || spawn(); warm = null;
   w.onerror = (e) => { e.preventDefault(); fail(e.message || 'Çözücü beklenmedik şekilde durdu.'); };
   w.onmessage = ({ data }) => {
     if (id !== openId) return;
-    if (data.type === 'progress') $('busytext').textContent = data.text;
-    else if (data.type === 'error') fail(data.message);
+    if (data.type === 'progress') $('busytext').textContent = String(data.text).slice(0, 120);
+    else if (data.type === 'error') fail(String(data.message).slice(0, 400));
     else {
       try { show(data.scene, file, performance.now() - t0); } catch (err) {
       console.error(err);
@@ -63,8 +73,7 @@ async function openFile(file) {
       stopWorker(); $('busy').hidden = true;
     }
   };
-  try { await w.ready; } catch { fail('DWG çözücü başlatılamadı.'); return; }
-  if (id === openId) w.postMessage({ type: 'open', buffer }, [buffer]);
+  w.postMessage({ type: 'open', buffer }, [buffer]);
 }
 /** Her dosyadan sonra worker kapatılır: WASM belleği tümüyle geri verilir. */
 function stopWorker() {
@@ -83,7 +92,7 @@ function show(next, file, ms) {
   $('unit').value = String(unit); $('unitbox').hidden = false;
   $('fname').textContent = file.name; document.title = `${file.name} — Ozalit`;
   const segs = scene.spaces.reduce((a, s) => a + s.lines.n / 2, 0);
-  $('fmeta').textContent = `${scene.version} · ${size(file.size)} · ${nf(segs, 0)} çizgi parçası · ${ms < 1000 ? `${nf(ms, 0)} ms` : `${nf(ms / 1000, 1)} sn`}`;
+  $('fmeta').textContent = `${String(scene.version).slice(0, 40)} · ${size(file.size)} · ${nf(segs, 0)} çizgi parçası · ${ms < 1000 ? `${nf(ms, 0)} ms` : `${nf(ms / 1000, 1)} sn`}`;
   $('title').title = `${file.name}\n${$('fmeta').textContent}`;
   for (const b of document.querySelectorAll('[data-act]')) b.disabled = false;
   setTool(null); select(null); flash = null; $('q').value = ''; runSearch(); buildLayers(); buildTabs();
@@ -93,9 +102,10 @@ function show(next, file, ms) {
 
   const notes = [];
   if (scene.partial) notes.push('Dikkat: dosyanın bir bölümü okunamadı. Çizim eksik olabilir; dosyayı yeniden isteyin veya indirin.');
+  const some = (list) => list.slice(0, 12).map((s) => (s.length > 80 ? s.slice(0, 80) + '…' : s)).join(', ') + (list.length > 12 ? ` ve ${nf(list.length - 12, 0)} tane daha.` : '.');
   const sk = Object.entries(scene.skipped);
-  if (sk.length) notes.push('Gösterilemeyen: ' + sk.map(([k, n]) => `${n} ${SKIPPED[k] || k}`).join(', ') + '.');
-  if (scene.missingXrefs.length) notes.push('Ekli çizim (xref) bu dosyanın içinde değil: ' + scene.missingXrefs.map((p) => p.replace(/^.*[\\/]/, '')).join(', ') + '.');
+  if (sk.length) notes.push('Gösterilemeyen: ' + some(sk.map(([k, n]) => `${n} ${SKIPPED[k] || k}`)));
+  if (scene.missingXrefs.length) notes.push('Ekli çizim (xref) bu dosyanın içinde değil: ' + some(scene.missingXrefs.map((p) => p.replace(/^.*[\\/]/, ''))));
   if (scene.truncated) notes.push('Çizim çok büyük olduğu için bir kısmı gösterilmedi.');
   if (!scene.spaces.some((s) => s.fit)) notes.push('Dosya açıldı ama görüntülenecek nesne yok.');
   if (notes.length) toast(notes.join('\n'), scene.partial);
@@ -159,7 +169,7 @@ function viewportAt(px, py) {
 }
 const shown = (style, vp) => {
   const l = scene.styles[style * 4 + 1], g = scene.styles[style * 4 + 2], L = scene.layers;
-  return !(L[l].off || L[l].frozen || L[g].frozen || (vp && (vp.frozen.includes(l) || vp.frozen.includes(g))));
+  return !(L[l].off || L[l].frozen || L[g].frozen || (vp && (vp.frozen.has(l) || vp.frozen.has(g))));
 };
 const u32of = (d) => (d.u32 ||= new Uint32Array(d.data.buffer));
 const segRange = (s, i) => [s.ents.seg[i], i + 1 < s.ents.n ? s.ents.seg[i + 1] : s.lines.n / 2];
@@ -264,7 +274,7 @@ function pick(px, py) {
       const t = scene.typeNames[s.ents.type[i]], k = i * 4;
       if (!/TEXT|HATCH|SOLID|TRACE|INSERT|ATTDEF/.test(t) || x < B[k] || x > B[k + 2] || y < B[k + 1] || y > B[k + 3]) continue;
       const L = scene.layers[s.ents.layer[i]], a = (B[k + 2] - B[k]) * (B[k + 3] - B[k + 1]);
-      if (!L.off && !L.frozen && !fr.vp?.frozen.includes(s.ents.layer[i]) && a < ba) { ba = a; best = i; }
+      if (!L.off && !L.frozen && !fr.vp?.frozen.has(s.ents.layer[i]) && a < ba) { ba = a; best = i; }
     }
     let A = ba * fr.scale ** 2;
     if (fr.vp) A = Math.min(A, (vp.box[2] - vp.box[0]) * (vp.box[3] - vp.box[1]) * frames[0].scale ** 2);
@@ -280,12 +290,12 @@ function select(sel) {
     const s = scene.spaces[sel.index], i = sel.ent, li = s.ents.layer[i], type = scene.typeNames[s.ents.type[i]];
     const rows = [['Tür', TYPES[type] || type], ['Katman', scene.layers[li].name]];
     const { len, area, label } = s.ents, B = s.ents.box, k = i * 4;
-    if (label[i]) rows.push([type === 'INSERT' ? 'Blok adı' : type === 'HATCH' ? 'Desen' : type === 'DIMENSION' ? 'Ölçü değeri' : 'Ad', label[i]]);
+    if (label[i]) rows.push([type === 'INSERT' ? 'Blok adı' : type === 'HATCH' ? 'Desen' : type === 'DIMENSION' ? 'Ölçü değeri' : 'Ad', label[i].slice(0, 255)]);
     if (len[i] > 0) rows.push(['Uzunluk', fmtLen(len[i], sel.index)]);
     if (area[i] > 0) rows.push(['Alan', fmtArea(area[i], sel.index)]);
     if (/TEXT/.test(type)) {
       const j = s.ents.text[i];
-      if (j >= 0) rows.push(['Metin', s.texts.s[j]]);
+      if (j >= 0) rows.push(['Metin', s.texts.s[j].slice(0, 10000)]);
     }
     const dl = el('dl');
     for (const [a, b] of rows) dl.append(el('dt', { textContent: a }), el('dd', { textContent: b }));
@@ -328,7 +338,7 @@ for (const b of document.querySelectorAll('[data-all]')) {
 
 // ---------- Yazı arama ----------
 /** Türkçe'ye uygun, büyük/küçük harf ve aksan duyarsız karşılaştırma */
-const fold = (s) => s.replace(/[İIı]/g, 'i').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+const fold = (s) => s.replace(/[İIı]/g, 'i').toLowerCase().replace(/\p{M}+/gu, '').normalize('NFD').replace(/\p{M}+/gu, '').replace(/\s+/g, ' ');
 let hits = [], hitAt = -1, searchTimer;
 function runSearch() {
   const q = fold($('q').value.trim());
@@ -340,7 +350,7 @@ function runSearch() {
   });
   $('qinfo').textContent = !q ? 'Büyük/küçük harf ve Türkçe karakter farkı gözetilmez. Enter: sonraki.' : total ? `${nf(total, 0)} sonuç${total > hits.length ? ` (ilk ${hits.length} gösteriliyor)` : ''}` : 'Sonuç yok.';
   $('qlist').replaceChildren(...hits.map(([si, i], n) => {
-    const s = scene.spaces[si], b = el('button', { textContent: s.texts.s[i], title: s.texts.s[i], onclick: () => goHit(n) });
+    const s = scene.spaces[si], t = s.texts.s[i].slice(0, 500), b = el('button', { textContent: t, title: t, onclick: () => goHit(n) });
     b.append(el('small', { textContent: `${s.name} · ${scene.layers[s.texts.layer[i]].name}` }));
     return el('li', {}, b);
   }));
@@ -596,14 +606,32 @@ setTheme(theme);
 try {
   renderer = new Renderer(glc);
   renderer.theme = theme;
-  glc.addEventListener('webglcontextlost', (e) => e.preventDefault());
+  let lost = -Infinity;
+  glc.addEventListener('webglcontextlost', (e) => { // bir dakika içinde ikinci kez: aynı çizimi yükleyip kartı yeniden düşürme
+    if (performance.now() - lost > 60000) e.preventDefault();
+    else toast('Ekran kartı bu çizimi kaldıramadı. Sayfayı yenileyip başka bir dosya deneyin.', true);
+    lost = performance.now();
+  });
   glc.addEventListener('webglcontextrestored', () => { renderer.gpu = []; renderer.textures = []; renderer.init(); if (scene) renderer.load(scene); paint(); });
   resize(); new ResizeObserver(resize).observe(stage);
   (function watchDpr() { matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => { resize(); watchDpr(); }, { once: true }); })();
-  warm = spawn();
+  workerReady.then(() => { if (!worker && !warm) warm = spawn(); }, () => { /* dosya açılırken bildirilir */ });
 } catch (err) { console.error(err); renderer = null; toast(err.message, true); $('open').disabled = $('open2').disabled = true; }
 
 // Kurulu uygulamada .dwg/.dxf dosyasına çift tıklanınca
 window.launchQueue?.setConsumer(async ({ files }) => { if (files?.length) openFile(await files[0].getFile()); });
-if (!embedded && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { /* çevrimdışı kullanım olmaz, uygulama çalışır */ });
+
+// ---------- İnternetsiz kullanım ----------
+if (embedded && !/^https?:$/.test(location.protocol)) { // file: veya Android'de content:
+  $('offinfo').textContent = `İnternetsiz sürüm ${__VERSION__}. Bu dosyayı istediğiniz bilgisayara veya USB belleğe kopyalayabilirsiniz.`;
+  $('dl').hidden = true;
+}
+if (!embedded && 'serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => { /* çevrimdışı kullanım olmaz, uygulama çalışır */ });
+}
+let installer = null; // yalnız Chrome ve Edge bu olayı gönderir; diğerlerinde düğme görünmez
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installer = e; $('install').hidden = false; });
+window.addEventListener('appinstalled', () => { installer = null; $('install').hidden = true; });
+$('install').onclick = () => { installer?.prompt(); installer = null; $('install').hidden = true; }; // olay bir kez kullanılabilir
+
 window.ozalit = { openFile, version: __VERSION__, get state() { return { renderer, scene, view: view(), active }; } }; // geliştirici konsolu ve testler için

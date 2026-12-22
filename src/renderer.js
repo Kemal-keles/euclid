@@ -175,10 +175,10 @@ export class Renderer {
   /** R = katman görünür, G = katman dondurulmamış. Her görünüm penceresinin kendi satırı vardır. */
   updateLayers() {
     const gl = this.gl, L = this.scene.layers, n = L.length, d = new Uint8Array(n * this.layerRows * 4);
-    for (let r = 0; r < this.layerRows; r++) L.forEach((l, i) => {
-      const k = (r * n + i) * 4, vpFrozen = r && this.vpRows[r - 1].frozen.includes(i);
+    for (let r = 0; r < this.layerRows; r++) { const frozen = r ? this.vpRows[r - 1].frozen : new Set(); L.forEach((l, i) => {
+      const k = (r * n + i) * 4, vpFrozen = frozen.has(i);
       d[k] = l.off || l.frozen || vpFrozen ? 0 : 255; d[k + 1] = l.frozen || vpFrozen ? 0 : 255;
-    });
+    }); }
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.layerTex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, this.layerRows, gl.RGBA, gl.UNSIGNED_BYTE, d);
   }

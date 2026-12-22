@@ -3,19 +3,27 @@ import { parseDxf } from './dxf.js';
 import { loadLibreDwg, parseDwg, versionName } from './dwg.js';
 import { buildScene } from './build.js';
 
-let embeddedWasm; // tek dosyalık sürümde ana sayfa gönderir
+// Çizimler yabancı veridir. Çözücüde bir açık çıksa bile dışarı veri gönderememeli, sitenin önbelleğine de
+// yazamamalı: gereken her şeyi ana sayfa gönderdiği için bu kapılar iş başlamadan kapatılır (ağı ayrıca CSP de kapatır).
+for (const name of ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'WebTransport', 'EventSource', 'importScripts', 'caches', 'indexedDB', 'BroadcastChannel', 'Worker', 'SharedWorker',
+  'webkitRequestFileSystem', 'webkitRequestFileSystemSync', 'webkitResolveLocalFileSystemURL', 'webkitResolveLocalFileSystemSyncURL']) {
+  for (let o = self; o; o = Object.getPrototypeOf(o)) Reflect.deleteProperty(o, name);
+}
 
+for (let o = navigator; o; o = Object.getPrototypeOf(o)) for (const name of ['storage', 'storageBuckets', 'serviceWorker']) Reflect.deleteProperty(o, name);
+
+let gotWasm;
+const wasm = new Promise((done) => { gotWasm = done; });
 const getWasm = async () => {
-  if (embeddedWasm) return embeddedWasm;
-  const res = await fetch(new URL('libredwg-web.wasm', self.location.href));
-  if (!res.ok) throw new Error(`DWG çözücü yüklenemedi (HTTP ${res.status}).`);
-  return res.arrayBuffer();
+  const bin = await wasm;
+  if (!bin) throw new Error('DWG çözücü yüklenemedi. Sayfayı yenileyip yeniden deneyin.');
+  return bin;
 };
 const progress = (text, ratio) => postMessage({ type: 'progress', text, ratio });
 
 self.onmessage = async ({ data }) => {
-  if (data.type === 'warm') {
-    embeddedWasm = data.wasm;
+  if (data.type === 'wasm') {
+    gotWasm(data.wasm);
     loadLibreDwg(getWasm).catch(() => { /* asıl hata dosya açılırken bildirilir */ });
     return;
   }

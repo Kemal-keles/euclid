@@ -125,7 +125,7 @@ class Reader {
       if (code === 255) { code = dv.getInt16(this.p, true); this.p += 2; }
     }
     this.code = code;
-    if ((code >= 310 && code <= 319) || code === 1004) { this.p += 1 + b[this.p]; this.val = ''; return true; }
+    if ((code >= 310 && code <= 319) || code === 1004) { this.p += 1 + (b[this.p] || 0); this.val = ''; return true; }
     const kind = code >= 0 && code < 1072 ? KIND[code] : 0;
     if (kind === 0) {
       let e = this.p;
@@ -451,7 +451,7 @@ function readEntities(r, out, end) {
 
 export function parseDxf(buffer) {
   const r = new Reader(buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer));
-  const db = { header: {}, layers: [], ltypes: new Map(), styles: new Map(), dimstyles: new Map(), blocks: new Map(), layouts: [], images: new Map() };
+  const db = { header: Object.create(null), layers: [], ltypes: new Map(), styles: new Map(), dimstyles: new Map(), blocks: new Map(), layouts: [], images: new Map() };
   const entities = [], recordNames = new Map(), rawLayouts = [];
   let sections = 0;
 

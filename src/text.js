@@ -202,7 +202,7 @@ export function parseMText(src, base) {
           const m = /q([lcrjd])/.exec(a);
           if (m) { st.align = m[1]; paras.at(-1).align = m[1]; }
         } else if (k === 'S') {
-          const m = /^(.*?)([\^/#])(.*)$/.exec(a);
+          const m = /^(.*?)([\^/#])(.*)$/s.exec(a);
           if (!m) { for (const ch of a) put(ch); break; }
           const top = m[1].trim(), bot = m[3].trim();
           if (m[2] === '#') { for (const ch of top) put(ch, { h: st.h * 0.7, dy: st.h * 0.35 }); put('/'); for (const ch of bot) put(ch, { h: st.h * 0.7 }); break; }
