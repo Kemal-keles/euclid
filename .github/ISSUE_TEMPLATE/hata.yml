@@ -25,7 +25,7 @@ body:
       label: Nasıl kullanıyorsunuz?
       options:
         - Web sitesi
-        - Yerel dosya (Ozalit.html)
+        - Yerel dosya (Euclid.html)
         - Yüklenmiş uygulama
     validations:
       required: true
