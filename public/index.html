@@ -2,7 +2,7 @@
 <html lang="tr" data-theme="0">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="DWG ve DXF çizimlerini tarayıcıda hızlıca açın. Dosyalar cihazınızdan çıkmaz.">
 <meta name="theme-color" content="#1b1f25">
@@ -39,6 +39,11 @@
       <dt>Tıkla</dt><dd>nesne bilgisi</dd>
       <dt>Çift tıkla</dt><dd>ekrana sığdır</dd>
     </dl>
+    <div id="offline">
+      <p id="offinfo">İnternetsiz kullanmak için programı bilgisayarınıza indirin: tek dosya, kurulum yok, çift tıklayınca açılır.</p>
+      <div class="row"><a id="dl" href="ozalit.html" download="Ozalit.html">Bilgisayara indir (3 MB)</a><button id="install" hidden>Uygulama olarak yükle</button></div>
+      <p><a href="https://github.com/Kemal-keles/ozalit">Kaynak kod ve lisans (GPL-3.0)</a></p>
+    </div>
   </section>
   <section id="busy" hidden role="status"><div class="track"><i></i></div><p id="busytext">Açılıyor…</p><button id="cancel">Vazgeç</button></section>
   <aside id="panel" hidden aria-label="Yan panel">

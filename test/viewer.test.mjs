@@ -1,11 +1,21 @@
 // npm test — örnekler burada üretilir, dışarıdan dosya gerekmez.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
+import { noEval } from '../no-eval.mjs';
 import { buildScene } from '../src/build.js';
-import { loadLibreDwg, parseDwg } from '../src/dwg.js';
 import { parseDxf } from '../src/dxf.js';
 import { fontFromFile, parseMText, parseText } from '../src/text.js';
+
+// LibreDWG, yayınlanan sürümdeki gibi no-eval.mjs'den geçirilerek denenir.
+const tmp = mkdtempSync(join(tmpdir(), 'dwg-test-'));
+after(() => rmSync(tmp, { recursive: true, force: true }));
+await build({ entryPoints: ['src/dwg.js'], outfile: join(tmp, 'dwg.mjs'), bundle: true, format: 'esm', platform: 'node', logLevel: 'error', plugins: [noEval] });
+const { loadLibreDwg, parseDwg } = await import(pathToFileURL(join(tmp, 'dwg.mjs')).href);
 
 // ---------- küçük DXF yazıcı ----------
 const section = (name, ...tags) => [0, 'SECTION', 2, name, ...tags.flat(), 0, 'ENDSEC'];
@@ -197,7 +207,85 @@ test('nesne kendi metnini bilir', () => {
   assert.deepEqual([...s.ents.text].map((i) => s.texts.s[i]), [undefined, 'GENEL NOTLAR', 'Z-07']);
 });
 
+// ---------- kötü niyetli dosyalar ----------
+test('dosyadaki adlar JavaScript nesnelerini kirletemez', () => {
+  const s = open({ header: [9, '$__proto__', 20, 7, 9, '$constructor', 20, 7], entities: [line(0, 0, 1, 0), ent('__proto__'), ent('constructor')] });
+  assert.equal({}.y, undefined);
+  assert.equal(Object.y, undefined);
+  assert.deepEqual(Object.entries(s.skipped), [['__proto__', 1], ['constructor', 1]]);
+});
+
+test('küçük dosyayla sonsuz iş çıkarılamaz', { timeout: 60000 }, () => {
+  // Her düzey bir sonrakini 50 kez içerir: 50^20 boş yerleşim, tek bir çizgi bile yok.
+  const nest = Array.from({ length: 20 }, (_, i) => block('B' + i, ...Array.from({ length: 50 }, () => ent('INSERT', 2, 'B' + (i + 1), 10, 0, 20, 0)))).flat();
+  assert.equal(open({ blocks: nest, entities: [ent('INSERT', 2, 'B0', 10, 0, 20, 0)] }).truncated, true);
+  // Desen adımı, bu uzaklıkta sayının duyarlılığından küçük: ilerlemeyen döngü.
+  const far = 1e17, hatch = ent('HATCH', 2, 'X', 70, 0, 91, 1, 92, 2, 72, 0, 73, 1, 93, 4, ...square(far, 0, 64).flatMap(([x, y]) => [10, x, 20, y]), 97, 0, 75, 0, 76, 1, 78, 1, 53, 0, 43, 0, 44, 0, 45, 0, 46, 8, 79, 2, 49, 1, 49, -1);
+  open({ entities: [line(far, 0, far + 64, 64), hatch] });
+  // Köşesi olmayan ama milyarlarca satır bildiren ağ, aşırı yüksek dereceli eğri
+  open({ entities: [ent('POLYLINE', 66, 1, 70, 16, 71, 2e9, 72, 2e9), [0, 'SEQEND']].map((e) => e) });
+  const n = 3000;
+  open({ entities: [ent('SPLINE', 70, 8, 71, n - 1, ...Array.from({ length: 2 * n }, (_, i) => [40, i]).flat(), ...Array.from({ length: n }, (_, i) => [10, i, 20, i % 2]).flat())] });
+});
+
 // ---------- LibreDWG ----------
+test('yarım ikili DXF ve bozuk kesir yazısı okuyucuyu kilitlemez', { timeout: 10000 }, () => {
+  const w = (code, text) => Buffer.concat([Buffer.from([code & 255, code >> 8]), Buffer.from(text + '\0')]);
+  const bin = Buffer.concat([Buffer.from('AutoCAD Binary DXF\r\n\x1a\0'), w(0, 'SECTION'), w(2, 'ENTITIES'), w(0, 'LINE'), w(8, '0'), Buffer.from([54, 1])]); // 310, uzunluğu yok
+  assert.equal(parseDxf(new Uint8Array(bin)).partial, true);
+  const [p] = parseMText(`\\S${'/'.repeat(50000)}\\U+000A;`, { h: 1, w: 1, q: 0, font: fontFromFile('arial.ttf') });
+  assert.equal(p.items.length, 1);
+});
+
+test('sonsuz çizgi ve yay yığını belleği şişirmez', { timeout: 60000 }, () => {
+  const blocks = [block('B0', ent('XLINE', 10, 0, 20, 0, 11, 1, 21, 0))];
+  for (let i = 1; i < 7; i++) blocks.push(block(`B${i}`, ...Array.from({ length: 8 }, () => ent('INSERT', 2, `B${i - 1}`, 10, 0, 20, 0))));
+  const s = open({ blocks: blocks.flat(), entities: [line(0, 0, 1, 0), ent('INSERT', 2, 'B6', 10, 0, 20, 0)] }); // 8^6 = 262.144 sonsuz çizgi
+  assert.equal(s.truncated, true);
+  assert.equal(segments(s.spaces[0]).length, 50_001);
+  const arcs = open({ entities: [[...ent('LWPOLYLINE', 90, 60000, 70, 0)].concat(...Array.from({ length: 60000 }, (_, i) => [10, i, 20, 0, 42, 1]))] });
+  assert.ok(arcs.spaces[0].lines.n / 2 < 1_100_000);
+});
+
+test('üst üste binen dolgu ve yazı yığını sınırlanır, sıradan çizim kesilmez', () => {
+  const pile = (n, e) => open({ entities: Array.from({ length: n }, () => e) });
+  const f = pile(2000, solid(square(0, 0, 10))), [s] = f.spaces;
+  assert.equal(f.truncated, true);
+  close(filledArea(s), 500 * 100, 100);
+  assert.equal(s.fills.chunks.at(-6) + s.fills.chunks.at(-5), s.fills.n); // çizici parçalara göre çizer
+  const t = pile(5000, ent('TEXT', 10, 0, 20, 0, 40, 1, 1, 'M'));
+  assert.equal(t.truncated, true);
+  assert.equal(t.spaces[0].glyphs.chunks.at(-6) + t.spaces[0].glyphs.chunks.at(-5), t.spaces[0].glyphs.n);
+  assert.equal(pile(400, solid(square(0, 0, 10))).truncated, false);
+});
+
+test('sınırlar sıradan büyük çizimleri kesmez', () => {
+  // Küçük bir yapı, altında çok büyük ve ince üçgenlere bölünen arazi dolguları: yazılar kaybolmamalı.
+  const ring = (n, r) => Array.from({ length: n }, (_, i) => [r * Math.cos(i * 2 * Math.PI / n), r * Math.sin(i * 2 * Math.PI / n)]);
+  const site = open({ entities: [...Array.from({ length: 8 }, () => solid(ring(2000, 1000))), ...Array.from({ length: 300 }, (_, i) => line(i % 40 - 20, -15, i % 40 - 20, 15)), ...Array.from({ length: 100 }, (_, i) => ent('TEXT', 10, i % 10 * 3 - 15, 20, Math.floor(i / 10) * 2 - 10, 40, 0.3, 1, 'ODA'))] });
+  assert.equal(site.truncated, false);
+  assert.equal(site.spaces[0].glyphs.n, 300);
+  // Dinamik blok: 30 durumdan yalnız biri görünür.
+  const tree = block('AGAC', ...Array.from({ length: 9000 }, (_, i) => line(0, 0, 1, i, ...(i < 300 ? [] : [60, 1]))));
+  const plan = open({ blocks: tree, entities: Array.from({ length: 1500 }, (_, i) => ent('INSERT', 2, 'AGAC', 10, i, 20, 0)) });
+  assert.equal(plan.truncated, false);
+  assert.equal(plan.spaces[0].lines.n / 2, 450_000);
+});
+
+test('aynı bloğu gösteren sayfalar bir kez kurulur, çoklu çizgi en çok 16 çizgidir', () => {
+  const db = parseDxf(bytes(doc({ entities: [line(0, 0, 1, 0), ent('XLINE', 10, 0, 20, 0, 11, 1, 21, 0)] })));
+  db.layouts = Array.from({ length: 300 }, (_, i) => ({ ...db.layouts[0], order: i }));
+  assert.equal(buildScene(db).spaces.length, 1);
+  const v = (x) => ({ vertex: { x, y: 0 }, miterDirection: { x: 0, y: 1 }, vertexDirection: { x: 1, y: 0 }, lines: Array.from({ length: 900 }, (_, i) => ({ segmentParams: [i] })) });
+  const m = parseDxf(bytes(doc({ entities: [line(0, 0, 1, 0)] })));
+  m.blocks.get('*MODEL_SPACE').entities.push({ type: 'MLINE', layer: '0', vertices: [v(0), v(1)] });
+  assert.equal(segments(buildScene(m).spaces[0]).length, 17);
+});
+
+test('yayınlanan çözücü metinden kod çalıştırmaz', () => {
+  assert.doesNotMatch(readFileSync(join(tmp, 'dwg.mjs'), 'utf8'), /new Function|\beval\(/);
+});
+
 const wasm = new URL('../node_modules/@mlightcad/libredwg-web/wasm/libredwg-web.wasm', import.meta.url);
 const getWasm = async () => readFileSync(wasm);
 

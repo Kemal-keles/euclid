@@ -2,7 +2,7 @@
 const CACHE = '__CACHE__', FILES = __FILES__;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(Object.entries(FILES).map(([f, integrity]) => new Request(f, { cache: 'reload', integrity })))));
 });
 // 'hizli-dwg-': uygulamanın ilk adı; eski adresten kalan önbellek de temizlenir.
 self.addEventListener('activate', (e) => {

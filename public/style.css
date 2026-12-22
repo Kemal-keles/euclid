@@ -44,6 +44,12 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 #empty dl { display: grid; grid-template-columns: auto auto; gap: 4px 14px; margin: 26px 0 0; font-size: 13px; text-align: left; }
 #empty dt { text-align: right; }
 #empty dd { margin: 0; color: var(--dim); }
+#offline { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); max-width: 460px; font-size: 13px; }
+#offline .row { justify-content: center; gap: 8px; }
+#offline a, #offline button { pointer-events: auto; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; color: inherit; text-decoration: none; }
+#offline a:hover { background: var(--hover); }
+@media (max-height: 580px) { #empty dl { display: none; } }
+@media (max-height: 360px) { #offline { display: none; } } /* yan tutulan telefon */
 
 #busy { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(320px, 80vw); padding: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; text-align: center; }
 #busy p { margin: 12px 0; }

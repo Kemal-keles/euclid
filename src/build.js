@@ -5,6 +5,7 @@ import { GlyphAtlas, fontFromFile, layoutMText, parseMText, parseText } from './
 
 const TAU = Math.PI * 2;
 const MAX_SEGMENTS = 9_000_000, MAX_DEPTH = 24, CHUNK = 16384;
+const MAX_WORK = 12_000_000, MAX_LAYERS = 8192, MAX_LAYOUTS = 500, MAX_VIEWPORTS = 2000, MAX_INFINITE = 50_000, MAX_COVER = 500, MAX_TEXT = 1_000_000; // bozuk ya da kötü niyetli dosyalar için
 const FG = 1 << 24; // "ön plan" rengi (ACI 7): koyu zeminde beyaz, açık zeminde siyah
 
 /** AutoCAD renk dizini -> 0xRRGGBB */
@@ -61,6 +62,12 @@ class Chunks {
     if (y < this.y0) this.y0 = y; if (y > this.y1) this.y1 = y;
   }
   tick(n) { if (n - this.start >= this.size) this.flush(n); }
+  /** n'den sonrasını at (flush'tan sonra çağrılır) */
+  cut(n) {
+    const a = this.a;
+    while (a.length && a[a.length - 6] >= n) a.length -= 6;
+    if (a.length) a[a.length - 5] = Math.min(a[a.length - 5], n - a[a.length - 6]);
+  }
   flush(n) {
     if (n > this.start) this.a.push(this.start, n - this.start, this.x0, this.y0, this.x1, this.y1);
     this.start = n; this.reset();
@@ -129,8 +136,10 @@ class Space {
 export function buildScene(db, progress = () => {}) {
   const atlas = new GlyphAtlas();
   const layerIdx = new Map(), layers = [];
-  const addLayer = (l) => { layerIdx.set(key(l.name), layers.length); layers.push(l); return layers.length - 1; };
-  for (const l of db.layers) if (!layerIdx.has(key(l.name))) addLayer({ name: l.name, handle: l.handle, color: l.rgb ?? aci(l.colorIndex), lt: l.lineType, off: !!l.off, frozen: !!l.frozen, count: 0 });
+  let truncated = db.layouts.length > MAX_LAYOUTS;
+  const addLayer = (l) => { if (layers.length >= MAX_LAYERS) { truncated = true; return 0; } layerIdx.set(key(l.name), layers.length); layers.push(l); return layers.length - 1; };
+  const zero = db.layers.find((l) => key(l.name) === '0'); // en başta: sınırı aşan katmanların nesneleri buraya düşer
+  for (const l of zero ? [zero, ...db.layers] : db.layers) if (!layerIdx.has(key(l.name))) addLayer({ name: l.name, handle: l.handle, color: l.rgb ?? aci(l.colorIndex), lt: l.lineType, off: !!l.off, frozen: !!l.frozen, count: 0 });
   const layerOf = (name = '0') => layerIdx.get(key(name)) ?? addLayer({ name, handle: '', color: FG | 0xffffff, lt: '', off: false, frozen: false, count: 0 });
   layerOf('0');
 
@@ -157,9 +166,11 @@ export function buildScene(db, progress = () => {}) {
   const typeNames = [], typeIdx = new Map();
   const typeOf = (t) => { let i = typeIdx.get(t); if (i === undefined) { typeIdx.set(t, i = typeNames.length); typeNames.push(t); } return i; };
 
-  const skipped = { ...db.skipped }, missingXrefs = new Set();
-  let truncated = false, S, bigR = Infinity, totalSeg = 0;
-  const full = () => totalSeg + S.lines.n / 2 + S.fills.n / 3 + S.glyphs.n > MAX_SEGMENTS;
+  const skipped = Object.assign(Object.create(null), db.skipped), missingXrefs = new Set();
+  let S, bigR = Infinity, totalSeg = 0, work = 0, viewports = 0, infinite = 0;
+  /** Her nesne ve blok yerleşiminde sorulur: iç içe bloklar hiç çizgi üretmeden de sonsuza dek çoğalabilir.
+   *  Uzun yazı ve çok köşeli nesneler work sayacını ayrıca artırır. */
+  const full = () => ++work > MAX_WORK || totalSeg + S.lines.n / 2 + S.fills.n / 3 + S.glyphs.n > MAX_SEGMENTS;
   const skip = (t) => { skipped[t] = (skipped[t] || 0) + 1; };
 
   // ---------- temel çizim ----------
@@ -194,7 +205,7 @@ export function buildScene(db, progress = () => {}) {
     const dx = x2 - x1, dy = y2 - y1, d = Math.hypot(dx, dy);
     if (!bulge || Math.abs(bulge) < 1e-6 || d === 0) { out.push(x2, y2); return; }
     const h = (1 - bulge * bulge) / (4 * bulge), cx = (x1 + x2) / 2 - dy * h, cy = (y1 + y2) / 2 + dx * h;
-    const r = Math.hypot(x1 - cx, y1 - cy), sweep = 4 * Math.atan(bulge), n = arcSteps(r, sweep, M);
+    const r = Math.hypot(x1 - cx, y1 - cy), sweep = 4 * Math.atan(bulge), n = out.length > 1e6 ? 2 : arcSteps(r, sweep, M); // tek nesnede yüz binlerce yay: kabalaştır
     arcPts(out, cx, cy, r, 0, 0, r, Math.atan2(y1 - cy, x1 - cx), sweep, n, true);
     out[out.length - 2] = x2; out[out.length - 1] = y2;
   }
@@ -256,7 +267,7 @@ export function buildScene(db, progress = () => {}) {
   function splinePts(e) {
     const P = e.controlPoints || [], out = [], closed = (e.flag & 1) === 1;
     const p = Math.max(1, e.degree || 3), U = e.knots || [];
-    if (P.length > p && U.length >= P.length + p + 1) {
+    if (p <= 25 && P.length > p && U.length >= P.length + p + 1) { // 25: AutoCAD'in üst sınırı
       const W = e.weights?.length === P.length ? e.weights : null, n = P.length;
       const per = Math.max(4, Math.min(16, Math.ceil(400 / n)));
       const at = (u, k) => {
@@ -295,8 +306,9 @@ export function buildScene(db, progress = () => {}) {
   // ---------- tarama ----------
   function hatchLoops(e, M) {
     const loops = [];
+    let total = 0;
     for (const path of e.boundaryPaths || []) {
-      const pts = [];
+      const pts = [], steps = (r, sw) => (total + pts.length > 1e6 ? 2 : arcSteps(r, sw, M));
       if (path.vertices) {
         const v = path.vertices;
         if (v.length < 2) continue;
@@ -307,10 +319,10 @@ export function buildScene(db, progress = () => {}) {
         let sw = (g.endAngle ?? 0) - (g.startAngle ?? 0);
         if (g.type === 2 || g.type === 3) { if (sw <= 1e-9) sw += TAU; if (sw > TAU + 1e-6) sw = TAU; }
         if (g.type === 1) pts.push(g.start.x, g.start.y, g.end.x, g.end.y);
-        else if (g.type === 2) arcPts(pts, g.center.x, g.center.y, g.radius, 0, 0, g.radius, dir * g.startAngle, dir * sw, arcSteps(g.radius, sw, M));
+        else if (g.type === 2) arcPts(pts, g.center.x, g.center.y, g.radius, 0, 0, g.radius, dir * g.startAngle, dir * sw, steps(g.radius, sw));
         else if (g.type === 3) {
           const r = g.lengthOfMinorAxis;
-          arcPts(pts, g.center.x, g.center.y, g.end.x, g.end.y, -g.end.y * r, g.end.x * r, dir * g.startAngle, dir * sw, arcSteps(Math.hypot(g.end.x, g.end.y), sw, M));
+          arcPts(pts, g.center.x, g.center.y, g.end.x, g.end.y, -g.end.y * r, g.end.x * r, dir * g.startAngle, dir * sw, steps(Math.hypot(g.end.x, g.end.y), sw));
         } else if (g.type === 4) for (const q of splinePts(g)) pts.push(q);
       }
       const clean = [];
@@ -320,6 +332,7 @@ export function buildScene(db, progress = () => {}) {
         clean.push(pts[i], pts[i + 1]);
       }
       if (clean.length >= 6) loops.push(clean);
+      work += pts.length >> 4; total += pts.length;
     }
     return loops;
   }
@@ -367,6 +380,7 @@ export function buildScene(db, progress = () => {}) {
       else if (p[j + 1] > p[i + 1]) E.push([p[i], p[i + 1], p[j], p[j + 1]]);
     }
     const ys = E.flatMap((e) => [e[1], e[3]]);
+    work += E.length * E.length >> 7;
     for (let i = 0; i < E.length; i++) for (let j = i + 1; j < E.length; j++) {
       const lo = Math.max(E[i][1], E[j][1]), hi = Math.min(E[i][3], E[j][3]);
       if (lo >= hi) continue;
@@ -379,20 +393,22 @@ export function buildScene(db, progress = () => {}) {
       if (!(mid > y0 && mid < y1)) continue;
       const act = E.filter((e) => e[1] < mid && e[3] > mid).sort((a, b) => at(a, mid) - at(b, mid));
       for (let k = 0; k + 1 < act.length; k += 2) out.push([at(act[k], y0), at(act[k + 1], y0), at(act[k], y1), at(act[k + 1], y1), y0, y1]);
-      if (out.length > 100000) return null;
+      if (out.length > 100000 || (work += E.length >> 6) > MAX_WORK) return null;
     }
     return out;
   }
 
   function patternFill(loops, defs, M, st) {
-    let area = 0;
-    for (const p of loops) area = Math.max(area, Math.abs(loopArea(p)));
+    let area = 0, sum = 0;
+    for (const p of loops) { const a = Math.abs(loopArea(p)); area = Math.max(area, a); sum += a; }
     let est = 0;
     for (const d of defs) {
       const sp = Math.abs(-Math.sin(d.angle) * d.offset.x + Math.cos(d.angle) * d.offset.y), L = d.dashLengths.reduce((a, v) => a + Math.abs(v), 0);
       if (sp > 0) est += area / sp / (L || Math.sqrt(area)) * (L ? d.dashLengths.length : 1);
     }
     if (!Number.isFinite(est) || est > 60000) return false;
+    const budget = Math.max(2e6, Math.min(2e7, 4 * est * sum / area || 0)); // ince uzun ya da çok uzaktaki sınırlarda alan küçük, adım sayısı sonsuz olabilir
+    let steps = budget;
     for (const d of defs) {
       const c = Math.cos(d.angle), s = Math.sin(d.angle), sp = -s * d.offset.x + c * d.offset.y, sh = c * d.offset.x + s * d.offset.y;
       const a0 = c * d.base.x + s * d.base.y, b0 = -s * d.base.x + c * d.base.y, rows = new Map();
@@ -401,7 +417,7 @@ export function buildScene(db, progress = () => {}) {
         if (b1 === b2) continue;
         const lo = Math.min(b1, b2), hi = Math.max(b1, b2);
         for (let k = Math.ceil(lo); k < hi; k++) { // [lo, hi) yarı açık: köşeler iki kez sayılmaz
-          if (!sp && k) break;
+          if ((!sp && k) || steps-- <= 0) break;
           let r = rows.get(k);
           if (!r) rows.set(k, r = []);
           r.push(a1 + (a2 - a1) * (k - b1) / (b2 - b1));
@@ -419,7 +435,7 @@ export function buildScene(db, progress = () => {}) {
           const from = xs[i], to = xs[i + 1];
           if (!L) { line(from, to); continue; }
           let t = ph + Math.floor((from - ph) / L) * L;
-          for (let j = 0; t < to; j = (j + 1) % dash.length) {
+          for (let j = 0; t < to && steps-- > 0; j = (j + 1) % dash.length) {
             const w = Math.abs(dash[j]), p = Math.max(from, t), q = Math.min(to, dash[j] === 0 ? t + dot : t + w);
             if (dash[j] >= 0 && q > p) line(p, q);
             t += w;
@@ -427,6 +443,8 @@ export function buildScene(db, progress = () => {}) {
         }
       }
     }
+    if (steps <= 0) truncated = true;
+    work += (budget - steps) >> 5;
     return true;
   }
 
@@ -449,9 +467,11 @@ export function buildScene(db, progress = () => {}) {
     if (str.trim()) { S.texts.s.push(str.trim()); S.texts.box.push(...box); S.texts.layer.push(layer); }
   }
 
+  const cutText = (s) => { s = String(s ?? ''); if (s.length <= MAX_TEXT) return s; truncated = true; return s.slice(0, MAX_TEXT); };
   function text(t, M0, st) {
-    const chars = parseText(t.text);
+    const chars = parseText(cutText(t.text));
     let h = t.textHeight;
+    work += chars.length;
     if (!chars.length || !(h > 0)) return;
     const sf = styleFont(t.styleName), font = atlas.font(sf.face), o = ocs(t.extrusionDirection);
     let wf = t.xScale > 0 ? t.xScale : 1, rot = t.rotation || 0;
@@ -497,8 +517,10 @@ export function buildScene(db, progress = () => {}) {
 
   function mtext(e, M0, st, ctx) {
     if (!(e.textHeight > 0) || !e.text) return;
+    const src = cutText(e.text);
+    work += src.length >> 2; // biçim kodları da içinde; harfler ayrıca sayılıyor
     const sf = styleFont(e.styleName);
-    const paras = parseMText(e.text, { h: e.textHeight, w: sf.widthFactor, q: sf.oblique, font: sf.face });
+    const paras = parseMText(src, { h: e.textHeight, w: sf.widthFactor, q: sf.oblique, font: sf.face });
     const box = layoutMText(paras, e.rectWidth || 0, e.lineSpacing, atlas, e.textHeight);
     const at = Math.min(9, Math.max(1, e.attachmentPoint || 1)) - 1, col = at % 3, row = Math.floor(at / 3);
     const cw = columns(e, box), w1 = cw ? e.columnWidth : e.rectWidth > 0 ? e.rectWidth : box.width, W = cw || w1, x0 = -W * col / 2, y0 = box.height * row / 2;
@@ -554,7 +576,8 @@ export function buildScene(db, progress = () => {}) {
   function drawBlock(b, M, ctx, st) {
     if (ctx.depth >= MAX_DEPTH || ctx.stack.includes(b)) return;
     const sub = { M, color: st.color, layer: st.layer, lt: st.lt, gate: st.gate, depth: ctx.depth + 1, stack: [...ctx.stack, b] };
-    for (const e of b.entities) {
+    // Dinamik bloklar kullanılmayan bütün durumlarını gizli nesne olarak taşır; onlar için iş sayılmaz.
+    for (const e of (b.shown ??= b.entities.filter((e) => e.isVisible !== false))) {
       if (full()) { truncated = true; return; }
       entity(e, sub);
     }
@@ -587,6 +610,7 @@ export function buildScene(db, progress = () => {}) {
   function shape(e, ctx, st) {
     const O = (z = 0) => { const o = ocs(e.extrusionDirection, z); return o ? mul(ctx.M, o) : ctx.M; };
     const M = ctx.M;
+    work += ((e.vertices || e.controlPoints || e.fitPoints)?.length || 0) >> 3;
     switch (e.type) {
       case 'LINE': {
         const a = e.startPoint, b = e.endPoint;
@@ -630,9 +654,9 @@ export function buildScene(db, progress = () => {}) {
           return {};
         }
         if (e.flag & 16) { // M×N ağ
-          const m = e.meshMVertexCount, n = e.meshNVertexCount;
+          const n = Math.min(e.meshNVertexCount, v.length), m = Math.min(e.meshMVertexCount, v.length);
           for (let i = 0; i < m; i++) poly(v.slice(i * n, i * n + n).flatMap((p) => [p.x, p.y]), !!(e.flag & 32), M, st);
-          for (let j = 0; j < n; j++) poly(v.filter((_, k) => k % n === j).flatMap((p) => [p.x, p.y]), !!(e.flag & 1), M, st);
+          for (let j = 0; j < n; j++) { const c = []; for (let k = j; k < v.length; k += n) c.push(v[k].x, v[k].y); poly(c, !!(e.flag & 1), M, st); }
           return {};
         }
         const vs = v.filter((p) => !(p.flag & 16));
@@ -710,7 +734,7 @@ export function buildScene(db, progress = () => {}) {
       }
       case 'MULTILEADER': return multileader(e, M, st, ctx);
       case 'MLINE': {
-        const v = e.vertices || [], real = Math.max(0, ...v.map((p) => p.lines?.length || 0)), k = real || e.numberOfLines || 0;
+        const v = e.vertices || [], real = Math.max(0, ...v.map((p) => p.lines?.length || 0)), k = Math.min(16, real || e.numberOfLines || 0); // en çok 16 çizgi olabilir
         for (let j = 0; j < k; j++) {
           const pts = [], even = (e.scale || 1) * (([0, 0.5, 1][e.justification] ?? 0) - (k > 1 ? j / (k - 1) : 0)); // çizgi verisi yoksa eşit aralık
           for (const p of v) {
@@ -736,7 +760,7 @@ export function buildScene(db, progress = () => {}) {
         skip('OLE2FRAME');
         return {};
       }
-      case 'RAY': case 'XLINE': S.infinite.push([e, st, M]); return;
+      case 'RAY': case 'XLINE': if (infinite++ < MAX_INFINITE) S.infinite.push([e, st, M]); else truncated = true; return;
       case 'VIEWPORT': if (ctx.depth === 0) viewport(e, st); return;
       case 'WIPEOUT': return;
       default: skip(e.type);
@@ -752,10 +776,11 @@ export function buildScene(db, progress = () => {}) {
     if (cols * rows > 100000) { truncated = true; return; }
     const frame = mul(M, [c, s, -s, c, e.insertionPoint.x, e.insertionPoint.y]);
     for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+      if (full()) { truncated = true; return; }
       const x = k * (e.columnSpacing || 0), y = r * (e.rowSpacing || 0);
       drawBlock(b, mul(frame, [sx, 0, 0, sy, x - (b.base?.x || 0) * sx, y - (b.base?.y || 0) * sy]), ctx, st);
     }
-    for (const a of e.attribs || []) entity(a, { ...ctx, layer: st.layer, color: st.color, lt: st.lt, gate: st.gate, depth: ctx.depth + 1 });
+    for (const a of e.attribs || []) if (full()) { truncated = true; return; } else entity(a, { ...ctx, layer: st.layer, color: st.color, lt: st.lt, gate: st.gate, depth: ctx.depth + 1 });
     return { label: b.name };
   }
 
@@ -806,6 +831,7 @@ export function buildScene(db, progress = () => {}) {
     poly([c.x - w, c.y - h, c.x + w, c.y - h, c.x + w, c.y + h, c.x - w, c.y + h], true, ID, { ...st, id: st.solid, lt: 0 });
     if (!(e.viewHeight > 0)) return;
     if (Math.hypot(d.x, d.y) > 1e-3 * Math.abs(d.z) || d.z < 0) { skip('3B görünüm penceresi'); return; }
+    if (++viewports > MAX_VIEWPORTS) { truncated = true; return; }
     const k = e.height / e.viewHeight, t = e.viewTwistAngle || 0, co = Math.cos(t) * k, si = Math.sin(t) * k, tg = e.targetPoint || { x: 0, y: 0 };
     // kağıt = merkez + k·(R(t)·(p − hedef) − görünüm merkezi)
     const m = [co, si, -si, co, 0, 0];
@@ -844,8 +870,47 @@ export function buildScene(db, progress = () => {}) {
     return { fit: fit[0] === Infinity ? all : fit, all };
   }
 
+  /** Aynı yere üst üste binen milyonlarca dolgu ya da harf ekran kartını kilitler: ilk görünümde ortalama MAX_COVER kat yeter. */
+  function limitCover() {
+    if (!S.fit) return;
+    const [x0, y0, x1, y1] = S.fit;
+    const most = MAX_COVER * (x1 - x0) * (y1 - y0);
+    if (!(most > 0)) return;
+    /** Üçgenin görünen dikdörtgen içindeki alanı (Sutherland–Hodgman) */
+    const clipped = (p) => {
+      for (const [ax, lim, sign] of [[0, x0, 1], [0, x1, -1], [1, y0, 1], [1, y1, -1]]) {
+        const q = [];
+        for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+          const u = (p[j + ax] - lim) * sign, v = (p[i + ax] - lim) * sign;
+          if (u * v < 0) { const t = u / (u - v); q.push(p[j] + (p[i] - p[j]) * t, p[j + 1] + (p[i + 1] - p[j + 1]) * t); }
+          if (v >= 0) q.push(p[i], p[i + 1]);
+        }
+        if (q.length < 6) return 0;
+        p = q;
+      }
+      return Math.abs(loopArea(p));
+    };
+    const F = S.fills.f32, G = S.glyphs.f32;
+    let left = most;
+    for (let k = 0, i = 0; k < S.fills.n; k += 3, i += 9) {
+      const a = F[i], b = F[i + 1], c = F[i + 3], d = F[i + 4], e = F[i + 6], f = F[i + 7];
+      const xa = Math.min(a, c, e), ya = Math.min(b, d, f), xb = Math.max(a, c, e), yb = Math.max(b, d, f);
+      if (xb <= x0 || xa >= x1 || yb <= y0 || ya >= y1) continue;
+      left -= xa >= x0 && xb <= x1 && ya >= y0 && yb <= y1 ? Math.abs((c - a) * (f - b) - (e - a) * (d - b)) / 2 : clipped([a, b, c, d, e, f]);
+      if (left < 0) { S.fills.n = k; S.cf.cut(k); truncated = true; break; }
+    }
+    left = most; // yazının payı ayrı: dolgu fazlası yazıları silmesin
+    for (let k = 0, i = 0; k < S.glyphs.n; k++, i += 9) {
+      const x = G[i], y = G[i + 1], a = G[i + 2], b = G[i + 3], c = G[i + 4], d = G[i + 5];
+      const w = Math.min(x1, x + Math.max(0, a, c, a + c)) - Math.max(x0, x + Math.min(0, a, c, a + c)), h = Math.min(y1, y + Math.max(0, b, d, b + d)) - Math.max(y0, y + Math.min(0, b, d, b + d));
+      if (w > 0 && h > 0) left -= Math.min(Math.abs(a * d - b * c), w * h);
+      if (left < 0) { S.glyphs.n = k; S.cg.cut(k); truncated = true; break; }
+    }
+  }
+
   const spaces = [];
-  const order = [...db.layouts].sort((a, b) => (b.block === '*MODEL_SPACE') - (a.block === '*MODEL_SPACE') || a.order - b.order);
+  const used = new Set(); // her sayfanın kendi bloğu vardır; aynı bloğu gösteren ikinci sayfa bozuk veridir
+  const order = [...db.layouts].sort((a, b) => (b.block === '*MODEL_SPACE') - (a.block === '*MODEL_SPACE') || a.order - b.order).filter((l) => !used.has(l.block) && used.add(l.block)).slice(0, MAX_LAYOUTS);
   order.forEach((l, i) => {
     const b = db.blocks.get(l.block);
     const model = l.block === '*MODEL_SPACE';
@@ -871,21 +936,41 @@ export function buildScene(db, progress = () => {}) {
       S.ents.box.push(...S.eb); S.ents.len.push(NaN); S.ents.area.push(NaN); S.ents.label.push(''); S.ents.text.push(-1);
     }
     S.cl.flush(S.lines.n); S.cf.flush(S.fills.n); S.cg.flush(S.glyphs.n);
+    limitCover();
     spaces.push(S);
     totalSeg += S.lines.n / 2 + S.fills.n / 3 + S.glyphs.n;
   });
+
+  // Her pencere, modelin gördüğü parçalarını yeniden çizer: bir sayfadaki pencerelerin toplam yükü de sınırlıdır.
+  const model = spaces.find((s) => s.model), parts = [];
+  if (model) for (const [c, per] of [[model.cl.a, 2], [model.cf.a, 3], [model.cg.a, 1]]) for (let i = 0; i < c.length; i += 6) parts.push([c[i + 1] / per, c[i + 2], c[i + 3], c[i + 4], c[i + 5]]);
+  const load = ({ box, m }) => {
+    const det = m[0] * m[3] - m[1] * m[2], r = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [X, Y] of [[box[0], box[1]], [box[2], box[1]], [box[0], box[3]], [box[2], box[3]]]) {
+      const x = (m[3] * (X - m[4]) - m[2] * (Y - m[5])) / det - model.origin[0], y = (m[0] * (Y - m[5]) - m[1] * (X - m[4])) / det - model.origin[1];
+      r[0] = Math.min(r[0], x); r[1] = Math.min(r[1], y); r[2] = Math.max(r[2], x); r[3] = Math.max(r[3], y);
+    }
+    let n = 0;
+    for (const [k, xa, ya, xb, yb] of parts) if (!(xa > r[2] || xb < r[0] || ya > r[3] || yb < r[1])) n += k;
+    return n;
+  };
+  for (const s of spaces) {
+    let sum = 0;
+    const cut = s.viewports.findIndex((v, i) => (sum += model ? load(v) : 0) > 1e8 && i > 0);
+    if (cut > 0) { s.viewports.length = cut; truncated = true; }
+  }
 
   progress('Yazılar hazırlanıyor…', 0.95);
   const lt = new Float32Array(16 * ltypes.length);
   ltypes.forEach((r, i) => lt.set(r, i * 16));
   const byHandle = new Map(layers.map((l, i) => [l.handle, i]));
   return {
-    layers: layers.map(({ name, color, off, frozen, count }) => ({ name, color, off, frozen, count })),
+    layers: layers.map(({ name, color, off, frozen, count }) => ({ name: name.slice(0, 255), color, off, frozen, count })),
     styles: new Uint32Array(styles), ltypes: lt, atlas: atlas.render(), typeNames,
-    header: { units: db.header.INSUNITS || 0, psltscale: db.header.PSLTSCALE !== 0 },
+    header: { units: +db.header.INSUNITS || 0, psltscale: db.header.PSLTSCALE !== 0 },
     skipped, missingXrefs: [...missingXrefs], truncated,
     spaces: spaces.map((s) => ({
-      name: s.name, model: s.model, origin: s.origin, fit: s.fit, all: s.all,
+      name: s.name.slice(0, 255), model: s.model, origin: s.origin, fit: s.fit, all: s.all,
       lines: { data: s.lines.f32, n: s.lines.n, chunks: new Float64Array(s.cl.a) },
       fills: { data: s.fills.f32, n: s.fills.n, chunks: new Float64Array(s.cf.a) },
       glyphs: { data: s.glyphs.f32, n: s.glyphs.n, chunks: new Float64Array(s.cg.a) },
@@ -895,7 +980,7 @@ export function buildScene(db, progress = () => {}) {
       },
       texts: { s: s.texts.s, box: new Float32Array(s.texts.box), layer: new Uint16Array(s.texts.layer) },
       centers: new Float32Array(s.centers),
-      viewports: s.viewports.map((v) => ({ ...v, frozen: v.frozen.map((h) => byHandle.get(h)).filter((i) => i !== undefined) })),
+      viewports: s.viewports.map((v) => ({ ...v, frozen: new Set(v.frozen.map((h) => byHandle.get(h)).filter((i) => i !== undefined)) })),
     })),
   };
 }

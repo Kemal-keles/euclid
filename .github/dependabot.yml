@@ -1,0 +1,14 @@
+# Yeni sürümler ayda bir, testleri çalıştırılmış birer öneri (pull request) olarak gelir.
+# libredwg-web güncellenirken bakılacak yer: https://github.com/LibreDWG/libredwg/security/advisories
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ['*'] }

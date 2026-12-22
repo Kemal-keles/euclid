@@ -3,6 +3,7 @@ import { build, context } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+import { noEval } from './no-eval.mjs';
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 const WASM = 'node_modules/@mlightcad/libredwg-web/wasm/libredwg-web.wasm';
@@ -15,31 +16,41 @@ const common = {
   bundle: true, minify: !serve, target: 'es2022', legalComments: 'none', logLevel: 'warning', charset: 'utf8',
   external: ['node:*'], define: { 'import.meta.url': 'self.location.href', __VERSION__: JSON.stringify(version) },
 };
-const worker = { ...common, entryPoints: ['src/worker.js'], format: 'iife', outfile: 'dist/worker.js' };
+const worker = { ...common, entryPoints: ['src/worker.js'], format: 'iife', outfile: 'dist/worker.js', plugins: [noEval] };
 const app = { ...common, entryPoints: ['src/app.js'], format: 'iife', outfile: 'dist/app.js' };
 await Promise.all([build(worker), build(app)]);
 
 cpSync('public', 'dist', { recursive: true });
 cpSync(WASM, 'dist/libredwg-web.wasm');
-cpSync('LICENSE', 'dist/LICENSE.txt'); // GPL: lisans metni yayınla birlikte dağıtılır
+// Lisans metni ve kullanılan kitaplıkların bildirimleri yayınla birlikte dağıtılır.
+const libre = JSON.parse(readFileSync('node_modules/@mlightcad/libredwg-web/package.json', 'utf8')).version;
+const notice = `Ozalit ${version} · GPL-3.0-or-later, garanti verilmez · kaynak kod ve lisans: https://github.com/Kemal-keles/ozalit
+İçindekiler: LibreDWG / libredwg-web ${libre} · GPL-3.0 · https://github.com/mlightcad/libredwg-web
+earcut:
+${readFileSync('node_modules/earcut/LICENSE', 'utf8').replace(/\r\n/g, '\n').trim()}`;
+writeFileSync('dist/LICENSE.txt', `${notice}\n\n${'='.repeat(70)}\n\n${readFileSync('LICENSE', 'utf8')}`);
+writeFileSync('dist/index.html', readFileSync('dist/index.html', 'utf8').replace('<head>', () => `<head>\n<!-- ${notice.replace(/--/g, '- -')} -->`));
 
-const read = (f) => readFileSync(`dist/${f}`, 'utf8');
+const read = (f) => readFileSync(`dist/${f}`, 'utf8').replace(/\r\n/g, '\n'); // CSP özetleri satır sonuna duyarlıdır
 const files = ['index.html', 'style.css', 'app.js', 'worker.js', 'libredwg-web.wasm', 'manifest.webmanifest', 'icon.svg'];
-const hash = createHash('sha256');
-for (const f of files) hash.update(readFileSync(`dist/${f}`));
-writeFileSync('dist/sw.js', read('sw.js').replace('__CACHE__', `ozalit-${hash.digest('hex').slice(0, 12)}`).replace('__FILES__', JSON.stringify(['./', ...files])));
+const sha256 = (data) => 'sha256-' + createHash('sha256').update(data).digest('base64');
+// Her dosyanın özeti service worker'a yazılır: yayın sırasında eski ve yeni dosyalar birbirine karışamaz.
+const sums = Object.fromEntries(files.map((f) => [f, sha256(readFileSync(`dist/${f}`))]));
+const id = createHash('sha256').update(JSON.stringify(sums)).digest('hex').slice(0, 12);
+writeFileSync('dist/sw.js', read('sw.js').replace('__CACHE__', `ozalit-${id}`).replace('__FILES__', () => JSON.stringify({ './': sums['index.html'], ...sums })));
 
 // Tek dosyalık sürüm: her şey HTML'in içinde, ağ erişimi CSP ile tümüyle kapalı.
 const inline = (s) => s.replace(/<\/(script|style)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
+const css = read('style.css'), js = inline(read('app.js'));
 const html = read('index.html')
-  .replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, () => `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'">`)
+  .replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, () => `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '${sha256(js)}' 'wasm-unsafe-eval'; worker-src blob:; style-src '${sha256(css)}'; img-src data: blob:; base-uri 'none'; form-action 'none'">`)
   .replace(/<link rel="manifest"[^>]*>\s*/, '')
   .replace(/<link rel="icon"[^>]*>/, () => `<link rel="icon" href="data:image/svg+xml;base64,${Buffer.from(read('icon.svg')).toString('base64')}">`)
-  .replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${read('style.css')}</style>`)
+  .replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${css}</style>`)
   .replace(/<script src="app.js"[^>]*><\/script>/, () => [
     `<script type="text/plain" id="worker-src">${inline(read('worker.js'))}</script>`,
     `<script type="text/plain" id="wasm-gz">${gzipSync(readFileSync(WASM), { level: 9 }).toString('base64')}</script>`,
-    `<script>${inline(read('app.js'))}</script>`,
+    `<script>${js}</script>`,
   ].join('\n'));
 writeFileSync('dist/ozalit.html', html);
 console.log(`dist/ hazır — v${version}, tek dosya: ${(html.length / 1048576).toFixed(1)} MB`);
