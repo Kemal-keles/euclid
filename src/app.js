@@ -17,7 +17,7 @@ let renderer, scene = null, active = -1, views = [], theme = 0, unit = 0;
 let tool = null, pts = [], lock = null, hover = null, selected = null, flash = null;
 let worker = null, warm = null, dirty = false, dpr = 1, original = [], fitAll = false, openId = 0;
 
-try { theme = +localStorage.getItem('hizli-dwg.zemin') || 0; } catch { /* depolama kapalı olabilir */ }
+try { theme = +localStorage.getItem('ozalit.zemin') || 0; } catch { /* depolama kapalı olabilir */ }
 
 // ---------- Worker ----------
 const embedded = $('worker-src');
@@ -81,7 +81,7 @@ function show(next, file, ms) {
   views = scene.spaces.map(() => null);
   unit = UNITS[scene.header.units] ? scene.header.units : 0;
   $('unit').value = String(unit); $('unitbox').hidden = false;
-  $('fname').textContent = file.name; document.title = `${file.name} — Hızlı DWG`;
+  $('fname').textContent = file.name; document.title = `${file.name} — Ozalit`;
   const segs = scene.spaces.reduce((a, s) => a + s.lines.n / 2, 0);
   $('fmeta').textContent = `${scene.version} · ${size(file.size)} · ${nf(segs, 0)} çizgi parçası · ${ms < 1000 ? `${nf(ms, 0)} ms` : `${nf(ms / 1000, 1)} sn`}`;
   $('title').title = `${file.name}\n${$('fmeta').textContent}`;
@@ -490,7 +490,7 @@ function setTheme(t) {
   theme = t; document.documentElement.dataset.theme = String(t);
   document.querySelector('meta[name="theme-color"]').content = t ? '#f3f4f6' : '#242a32';
   if (renderer) renderer.theme = t;
-  try { localStorage.setItem('hizli-dwg.zemin', String(t)); } catch { /* önemsiz */ }
+  try { localStorage.setItem('ozalit.zemin', String(t)); } catch { /* önemsiz */ }
   paint();
 }
 
@@ -606,4 +606,4 @@ try {
 // Kurulu uygulamada .dwg/.dxf dosyasına çift tıklanınca
 window.launchQueue?.setConsumer(async ({ files }) => { if (files?.length) openFile(await files[0].getFile()); });
 if (!embedded && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { /* çevrimdışı kullanım olmaz, uygulama çalışır */ });
-window.hizliDwg = { openFile, version: __VERSION__, get state() { return { renderer, scene, view: view(), active }; } }; // geliştirici konsolu ve testler için
+window.ozalit = { openFile, version: __VERSION__, get state() { return { renderer, scene, view: view(), active }; } }; // geliştirici konsolu ve testler için
