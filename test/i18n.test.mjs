@@ -7,7 +7,7 @@ import { EN, getLang, locale, pickLang, say, setLang } from '../src/i18n.js';
 
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const code = Object.fromEntries(['app', 'build', 'dwg', 'dxf', 'renderer', 'worker'].map((f) => [f, read(`src/${f}.js`)]));
-const all = Object.values(code).join('\n'), html = read('public/index.html').replace(/<(script|svg)[\s\S]*?<\/\1>/g, '');
+const all = Object.values(code).join('\n'), html = read('public/index.html');
 const literal = (s) => s.replace(/\\n/g, '\n').replace(/\\'/g, "'");
 const known = (s) => s in EN;
 
