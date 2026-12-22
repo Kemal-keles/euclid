@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="DWG ve DXF çizimlerini tarayıcıda hızlıca açın. Dosyalar cihazınızdan çıkmaz.">
 <meta name="theme-color" content="#1b1f25">
-<title>Ozalit</title>
+<title>Euclid</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
@@ -14,7 +14,7 @@
 <body>
 <header id="bar">
   <button id="open" class="primary" title="Dosya aç (Ctrl+O)">Dosya aç</button>
-  <div id="title"><b id="fname">Ozalit</b><span id="fmeta"></span></div>
+  <div id="title"><b id="fname">Euclid</b><span id="fmeta"></span></div>
   <nav aria-label="Araçlar">
     <button data-act="fit" title="Çizimi ekrana sığdır (F) — ikinci basış uzaktaki nesneleri de kapsar" disabled><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Sığdır</span></button>
     <button data-act="dist" title="Mesafe ölç (M)" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><path d="M3 16 16 3l5 5L8 21zM7 12l2 2M10 9l3 3M13 6l2 2"/></svg><span>Mesafe</span></button>
@@ -22,7 +22,7 @@
     <button data-act="search" title="Çizimdeki yazılarda ara (Ctrl+F)" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span>Ara</span></button>
     <button data-act="layers" title="Katmanlar (L)" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/></svg><span>Katmanlar</span></button>
     <button data-act="theme" title="Görünüm: koyu / açık / siyah-beyaz (B)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17" fill="currentColor"/></svg><span>Zemin</span></button>
-    <button data-act="png" title="Görünen alanı PNG olarak kaydet" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg><span>PNG</span></button>
+    <button data-act="png" title="Görünen alanı PNG olarak kaydet (Ctrl+S)" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg><span>PNG</span></button>
     <button data-act="print" title="Görünen alanı yazdır / PDF kaydet (Ctrl+P)" disabled><svg viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z"/></svg><span>Yazdır</span></button>
   </nav>
 </header>
@@ -41,8 +41,8 @@
     </dl>
     <div id="offline">
       <p id="offinfo">İnternetsiz kullanmak için programı bilgisayarınıza indirin: tek dosya, kurulum yok, çift tıklayınca açılır.</p>
-      <div class="row"><a id="dl" href="ozalit.html" download="Ozalit.html">Bilgisayara indir (3 MB)</a><button id="install" hidden>Uygulama olarak yükle</button></div>
-      <p><a href="https://github.com/Kemal-keles/ozalit">Kaynak kod ve lisans (GPL-3.0)</a></p>
+      <div class="row"><a id="dl" href="euclid.html" download="Euclid.html">Bilgisayara indir (3 MB)</a><button id="install" hidden>Uygulama olarak yükle</button></div>
+      <p><a href="https://github.com/Kemal-keles/euclid">Kaynak kod ve lisans (GPL-3.0)</a></p>
     </div>
   </section>
   <section id="busy" hidden role="status"><div class="track"><i></i></div><p id="busytext">Açılıyor…</p><button id="cancel">Vazgeç</button></section>
@@ -67,7 +67,42 @@
   <div id="tabs" role="tablist" aria-label="Sayfalar"></div>
   <label id="unitbox" hidden>Birim <select id="unit"><option value="0">belirsiz</option><option value="4">mm</option><option value="5">cm</option><option value="6">m</option><option value="7">km</option><option value="1">inç</option><option value="2">ft</option></select></label>
   <output id="coord"></output>
+  <button id="keysbtn" title="Klavye kısayolları (F1)">Kısayollar</button>
 </footer>
+<dialog id="keys" aria-label="Klavye kısayolları">
+  <form method="dialog"><h2>Klavye kısayolları</h2><button aria-label="Kapat">×</button></form>
+  <div class="cols">
+    <dl>
+      <dt><kbd>Ctrl</kbd> <kbd>O</kbd></dt><dd>Dosya aç</dd>
+      <dt><kbd>Ctrl</kbd> <kbd>Z</kbd></dt><dd>Geri al (ölçü noktası, katman)</dd>
+      <dt><kbd>Ctrl</kbd> <kbd>Y</kbd></dt><dd>Yinele</dd>
+      <dt><kbd>Ctrl</kbd> <kbd>C</kbd></dt><dd>Ölçüyü ya da seçili nesneyi kopyala</dd>
+      <dt><kbd>Ctrl</kbd> <kbd>F</kbd></dt><dd>Yazı ara</dd>
+      <dt><kbd>F3</kbd></dt><dd>Sonraki sonuç</dd>
+      <dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>PNG olarak kaydet</dd>
+      <dt><kbd>Ctrl</kbd> <kbd>P</kbd></dt><dd>Yazdır / PDF</dd>
+      <dt><kbd>M</kbd></dt><dd>Mesafe ölç</dd>
+      <dt><kbd>A</kbd></dt><dd>Alan ölç</dd>
+      <dt><kbd>Enter</kbd></dt><dd>Ölçüyü bitir</dd>
+      <dt><kbd>⌫</kbd></dt><dd>Son noktayı sil</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Vazgeç</dd>
+    </dl>
+    <dl>
+      <dt><kbd>F</kbd> <kbd>Home</kbd></dt><dd>Ekrana sığdır</dd>
+      <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Yakınlaş / uzaklaş</dd>
+      <dt><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></dt><dd>Kaydır (<kbd>Shift</kbd> ile hızlı)</dd>
+      <dt><kbd>Z</kbd></dt><dd>Önceki görünüm</dd>
+      <dt><kbd>Shift</kbd> <kbd>Z</kbd></dt><dd>Sonraki görünüm</dd>
+      <dt><kbd>PgUp</kbd> <kbd>PgDn</kbd></dt><dd>Önceki / sonraki pafta</dd>
+      <dt><kbd>L</kbd></dt><dd>Katmanlar</dd>
+      <dt><kbd>H</kbd></dt><dd>Seçili nesnenin katmanını gizle</dd>
+      <dt><kbd>Y</kbd></dt><dd>Yalnız o katmanı göster</dd>
+      <dt><kbd>T</kbd></dt><dd>Bütün katmanları aç</dd>
+      <dt><kbd>B</kbd></dt><dd>Zemin: koyu / açık / siyah-beyaz</dd>
+      <dt><kbd>F1</kbd> <kbd>?</kbd></dt><dd>Bu liste</dd>
+    </dl>
+  </div>
+</dialog>
 <input id="file" type="file" accept=".dwg,.dxf,.dwt,.dws" hidden>
 <div id="printbox"></div>
 <script src="app.js" defer></script>

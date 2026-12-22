@@ -93,6 +93,18 @@ input[type="search"] { width: 100%; padding: 7px 10px; background: var(--bg); bo
 #tabs button[aria-selected="true"] { background: var(--hover); font-weight: 600; }
 #unitbox { color: var(--dim); white-space: nowrap; }
 select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 1px 4px; }
+#keysbtn { padding: 2px 8px; color: var(--dim); white-space: nowrap; }
+@media (pointer: coarse) { #keysbtn { display: none; } }
+#keys { width: min(760px, 94vw); max-height: 90vh; padding: 16px 20px 20px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
+#keys::backdrop { background: #0007; }
+#keys form { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+#keys h2 { margin: 0; font-size: 17px; }
+#keys form button { padding: 0 9px; font-size: 20px; }
+#keys .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 28px; }
+#keys dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; align-content: start; font-size: 13px; }
+#keys dd { margin: 0; }
+kbd { display: inline-block; min-width: 22px; padding: 0 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; font: 12px/1.6 inherit; text-align: center; }
+@media (max-width: 640px) { #keys .cols { gap: 6px; } }
 #coord { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--dim); }
 
 @media (max-width: 980px) { nav button span { display: none; } nav button { padding: 7px; } }
