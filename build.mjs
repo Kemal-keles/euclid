@@ -1,11 +1,11 @@
-// node build.mjs [--serve]  ->  dist/ (PWA) + dist/ozalit.html (tek dosya, internetsiz çalışır)
+// node build.mjs [--serve]  ->  dist/ (PWA) + dist/euclid.html (tek dosya, internetsiz çalışır)
 import { build, context } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { noEval } from './no-eval.mjs';
 
-const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+const { version, series } = JSON.parse(readFileSync('package.json', 'utf8'));
 const WASM = 'node_modules/@mlightcad/libredwg-web/wasm/libredwg-web.wasm';
 const serve = process.argv.includes('--serve');
 
@@ -14,7 +14,7 @@ mkdirSync('dist', { recursive: true });
 
 const common = {
   bundle: true, minify: !serve, target: 'es2022', legalComments: 'none', logLevel: 'warning', charset: 'utf8',
-  external: ['node:*'], define: { 'import.meta.url': 'self.location.href', __VERSION__: JSON.stringify(version) },
+  external: ['node:*'], define: { 'import.meta.url': 'self.location.href', __VERSION__: JSON.stringify(version), __SERIES__: JSON.stringify(series) },
 };
 const worker = { ...common, entryPoints: ['src/worker.js'], format: 'iife', outfile: 'dist/worker.js', plugins: [noEval] };
 const app = { ...common, entryPoints: ['src/app.js'], format: 'iife', outfile: 'dist/app.js' };
@@ -24,7 +24,7 @@ cpSync('public', 'dist', { recursive: true });
 cpSync(WASM, 'dist/libredwg-web.wasm');
 // Lisans metni ve kullanılan kitaplıkların bildirimleri yayınla birlikte dağıtılır.
 const libre = JSON.parse(readFileSync('node_modules/@mlightcad/libredwg-web/package.json', 'utf8')).version;
-const notice = `Ozalit ${version} · GPL-3.0-or-later, garanti verilmez · kaynak kod ve lisans: https://github.com/Kemal-keles/ozalit
+const notice = `Euclid ${version} ${series} · GPL-3.0-or-later, garanti verilmez · kaynak kod ve lisans: https://github.com/Kemal-keles/euclid
 İçindekiler: LibreDWG / libredwg-web ${libre} · GPL-3.0 · https://github.com/mlightcad/libredwg-web
 earcut:
 ${readFileSync('node_modules/earcut/LICENSE', 'utf8').replace(/\r\n/g, '\n').trim()}`;
@@ -37,7 +37,7 @@ const sha256 = (data) => 'sha256-' + createHash('sha256').update(data).digest('b
 // Her dosyanın özeti service worker'a yazılır: yayın sırasında eski ve yeni dosyalar birbirine karışamaz.
 const sums = Object.fromEntries(files.map((f) => [f, sha256(readFileSync(`dist/${f}`))]));
 const id = createHash('sha256').update(JSON.stringify(sums)).digest('hex').slice(0, 12);
-writeFileSync('dist/sw.js', read('sw.js').replace('__CACHE__', `ozalit-${id}`).replace('__FILES__', () => JSON.stringify({ './': sums['index.html'], ...sums })));
+writeFileSync('dist/sw.js', read('sw.js').replace('__CACHE__', `euclid-${id}`).replace('__FILES__', () => JSON.stringify({ './': sums['index.html'], ...sums })));
 
 // Tek dosyalık sürüm: her şey HTML'in içinde, ağ erişimi CSP ile tümüyle kapalı.
 const inline = (s) => s.replace(/<\/(script|style)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
@@ -52,8 +52,8 @@ const html = read('index.html')
     `<script type="text/plain" id="wasm-gz">${gzipSync(readFileSync(WASM), { level: 9 }).toString('base64')}</script>`,
     `<script>${js}</script>`,
   ].join('\n'));
-writeFileSync('dist/ozalit.html', html);
-console.log(`dist/ hazır — v${version}, tek dosya: ${(html.length / 1048576).toFixed(1)} MB`);
+writeFileSync('dist/euclid.html', html);
+console.log(`dist/ hazır — Euclid ${version} ${series}, tek dosya: ${(html.length / 1048576).toFixed(1)} MB`);
 
 if (serve) {
   const ctx = await context({ ...app, entryPoints: [], outfile: undefined, outdir: 'dist' });

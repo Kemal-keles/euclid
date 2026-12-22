@@ -14,10 +14,10 @@ const SKIPPED = { __proto__: null, '3DSOLID': '3B katı', REGION: 'bölge (regio
 const UNITS = { __proto__: null, 0: ['br', 0], 1: ['inç', 0.0254], 2: ['ft', 0.3048], 4: ['mm', 0.001], 5: ['cm', 0.01], 6: ['m', 1], 7: ['km', 1000] };
 
 let renderer, scene = null, active = -1, views = [], theme = 0, unit = 0;
-let tool = null, pts = [], lock = null, hover = null, selected = null, flash = null;
+let tool = null, pts = [], lock = null, done = false, result = '', hover = null, selected = null, flash = null;
 let worker = null, warm = null, dirty = false, dpr = 1, original = [], fitAll = false, openId = 0;
 
-try { theme = Math.max(0, [0, 1, 2].indexOf(+localStorage.getItem('ozalit.zemin'))); } catch { /* depolama kapalı olabilir */ }
+try { theme = Math.max(0, [0, 1, 2].indexOf(+localStorage.getItem('euclid.zemin'))); } catch { /* depolama kapalı olabilir */ }
 
 // ---------- Worker ----------
 const embedded = $('worker-src');
@@ -86,11 +86,12 @@ function stopWorker() {
 function show(next, file, ms) {
   renderer.load(next);
   scene = next;
+  pts = []; past = []; future = []; trail = []; ahead = [];
   original = scene.layers.map((l) => ({ off: l.off, frozen: l.frozen }));
   views = scene.spaces.map(() => null);
   unit = UNITS[scene.header.units] ? scene.header.units : 0;
   $('unit').value = String(unit); $('unitbox').hidden = false;
-  $('fname').textContent = file.name; document.title = `${file.name} — Ozalit`;
+  $('fname').textContent = file.name; document.title = `${file.name} — Euclid`;
   const segs = scene.spaces.reduce((a, s) => a + s.lines.n / 2, 0);
   $('fmeta').textContent = `${String(scene.version).slice(0, 40)} · ${size(file.size)} · ${nf(segs, 0)} çizgi parçası · ${ms < 1000 ? `${nf(ms, 0)} ms` : `${nf(ms / 1000, 1)} sn`}`;
   $('title').title = `${file.name}\n${$('fmeta').textContent}`;
@@ -115,20 +116,38 @@ function buildTabs() {
   $('tabs').replaceChildren(...scene.spaces.map((s, i) => el('button', { textContent: s.name, role: 'tab', onclick: () => activate(i) })));
 }
 function activate(i) {
-  if (i !== active || !views[i]) { fitAll = false; pts = []; lock = null; select(null); }
+  if (i !== active || !views[i]) { keepView(true); fitAll = false; pts = []; lock = null; done = false; select(null); }
   active = i;
   [...$('tabs').children].forEach((b, k) => b.setAttribute('aria-selected', String(k === i)));
+  $('tabs').children[i].scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (!views[i]) fit(false);
   hint(); paint();
 }
 
 const view = () => views[active];
+/** Önceki görünümler (Z). Arka arkaya gelen tekerlek ve sürükleme adımları tek görünüm sayılır. */
+let trail = [], ahead = [], viewAt = -Infinity, stepping = false;
+function keepView(force) {
+  const now = performance.now(), v = view();
+  if (v && !stepping && (force || now - viewAt > 600)) { trail.push({ active, ...v }); if (trail.length > 60) trail.shift(); ahead = []; }
+  viewAt = force ? -Infinity : now;
+}
+function stepView(from, to) {
+  const s = from.pop();
+  if (!s) { toast(from === trail ? 'Önceki görünüm yok.' : 'Sonraki görünüm yok.'); return; }
+  to.push({ active, ...view() });
+  stepping = true;
+  if (s.active !== active) activate(s.active);
+  stepping = false;
+  views[active] = { x: s.x, y: s.y, s: s.s }; viewAt = -Infinity; fitAll = false; paint();
+}
 function fit(all) {
   const s = scene?.spaces[active];
   if (!s) return;
   zoomBox((all ? s.all : s.fit) || [-50, -50, 50, 50], 0.94);
 }
 function zoomBox(b, k = 0.94) {
+  keepView();
   const w = Math.max(b[2] - b[0], 1e-6), h = Math.max(b[3] - b[1], 1e-6), H = glc.clientHeight || 1;
   let W = glc.clientWidth || 1, side = $('panel').hidden ? 0 : $('panel').offsetWidth; // açık yan panelin altında kalmasın
   if (side > W * 0.5) side = 0;
@@ -139,6 +158,7 @@ function zoomBox(b, k = 0.94) {
 function zoomAt(px, py, f) {
   const v = view();
   if (!v) return;
+  keepView();
   const s = Math.min(1e9, Math.max(1e-9, v.s * f)), W = glc.clientWidth, H = glc.clientHeight, dx = px - W / 2, dy = H / 2 - py;
   v.x += dx / v.s - dx / s; v.y += dy / v.s - dy / s; v.s = s;
   fitAll = false; paint();
@@ -212,9 +232,31 @@ function snap(fr, px, py) {
   return best || { x, y, kind: '' };
 }
 
+// ---------- Geri al / yinele ----------
+/** Ölçü noktaları ve katman durumu. Her değişiklikten hemen önce mark() çağrılır. */
+let past = [], future = [];
+const stateNow = () => ({ active, tool, pts: pts.slice(), lock, done, layers: Uint8Array.from(scene.layers, (l) => (l.off ? 1 : 0) | (l.frozen ? 2 : 0)) });
+function mark() { past.push(stateNow()); if (past.length > 100) past.shift(); future = []; }
+function travel(from, to) {
+  const s = from.pop();
+  if (!s) { toast(from === past ? 'Geri alınacak bir şey yok.' : 'Yinelenecek bir şey yok.'); return; }
+  to.push(stateNow());
+  if (s.pts.length) { if (s.active !== active) activate(s.active); tool = s.tool; }
+  pts = s.pts; lock = s.lock; done = s.done; hover = null;
+  if (scene.layers.some((l, i) => s.layers[i] !== ((l.off ? 1 : 0) | (l.frozen ? 2 : 0)))) {
+    scene.layers.forEach((l, i) => { l.off = !!(s.layers[i] & 1); l.frozen = !!(s.layers[i] & 2); });
+    syncLayers();
+  }
+  showTool();
+}
+
 // ---------- Ölçme ----------
 function setTool(t) {
-  tool = tool === t ? null : t; pts = []; lock = null; hover = null;
+  if (pts.length) mark();
+  tool = tool === t ? null : t; pts = []; lock = null; done = false; hover = null;
+  showTool();
+}
+function showTool() {
   act('dist').setAttribute('aria-pressed', String(tool === 'dist')); act('area').setAttribute('aria-pressed', String(tool === 'area'));
   glc.classList.toggle('tool', !!tool);
   if (tool) select(null);
@@ -222,9 +264,9 @@ function setTool(t) {
 }
 function hint() {
   const h = $('hint');
-  h.hidden = !tool;
+  h.hidden = !tool; result = '';
   if (!tool) return;
-  const all = hover && lock !== 'done' ? [...pts, hover] : pts, f = lock?.index ?? null;
+  const all = hover ? [...pts, hover] : pts, f = lock?.index ?? null;
   let text = tool === 'dist' ? 'Ölçülecek noktaları sırayla tıklayın.' : 'Alanın köşelerini sırayla tıklayın.';
   if (pts.length) {
     let len = 0;
@@ -233,12 +275,14 @@ function hint() {
       const a = all.at(-2), b = all.at(-1);
       text = `Toplam ${fmtLen(len, f)}` + (a && b ? `  ·  son parça ${fmtLen(Math.hypot(b.x - a.x, b.y - a.y), f)}  (ΔX ${fmt(Math.abs(b.x - a.x))}, ΔY ${fmt(Math.abs(b.y - a.y))})` : '');
     } else text = `Alan ${fmtArea(polyArea(all), f)}  ·  çevre ${fmtLen(len + (all.length > 2 ? Math.hypot(all[0].x - all.at(-1).x, all[0].y - all.at(-1).y) : 0), f)}`;
-    text += '\u2003Esc: yeniden · ⌫: geri al';
+    result = text;
+    text += done ? '\u2003Ctrl+C: kopyala · Esc: sil' : '\u2003Enter: bitir · Ctrl+Z: geri al · Esc: sil';
   }
   h.textContent = text;
 }
 const polyArea = (p) => Math.abs(p.reduce((a, q, i) => { const r = p[(i + 1) % p.length]; return a + (q.x - p[0].x) * (r.y - p[0].y) - (r.x - p[0].x) * (q.y - p[0].y); }, 0) / 2);
 function measureMove(px, py, shift) {
+  if (done) return;
   const fr = frameFor(lock ? lock.vp : viewportAt(px, py));
   hover = snap(fr, px, py);
   const p = pts.at(-1);
@@ -246,14 +290,24 @@ function measureMove(px, py, shift) {
   hint(); paint();
 }
 function measureClick(px, py, shift) {
+  const again = done;
+  if (again) { mark(); pts = []; lock = null; done = false; } // biten ölçünün üstüne tıklamak yenisini başlatır
   measureMove(px, py, shift);
-  if (!pts.length) lock = frameFor(viewportAt(px, py));
   const p = pts.at(-1);
-  if (!p || p.x !== hover.x || p.y !== hover.y) pts.push(hover);
+  if (!p || p.x !== hover.x || p.y !== hover.y) {
+    if (!again) mark();
+    if (!pts.length) lock = frameFor(viewportAt(px, py));
+    pts.push(hover);
+  }
   hint(); paint();
 }
+/** Enter: imleç artık son nokta sayılmaz, sonuç ekranda kalır. */
+function endMeasure() { if (tool && pts.length > 1 && !done) { mark(); done = true; hover = null; hint(); paint(); } }
+function clearMeasure() { mark(); pts = []; lock = null; done = false; hint(); paint(); }
+function dropPoint() { if (!pts.length) return; mark(); pts.pop(); done = false; if (!pts.length) lock = null; hint(); paint(); }
 
 // ---------- Seçim ----------
+let copyInfo = ''; // Ctrl+C
 function pick(px, py) {
   const vp = viewportAt(px, py);
   const frames = vp ? [frameFor(null), frameFor(vp)] : [frameFor(null)];
@@ -283,7 +337,7 @@ function pick(px, py) {
   select(hit);
 }
 function select(sel) {
-  selected = sel;
+  selected = sel; copyInfo = '';
   const box = $('info');
   box.hidden = !sel;
   if (sel) {
@@ -297,17 +351,26 @@ function select(sel) {
       const j = s.ents.text[i];
       if (j >= 0) rows.push(['Metin', s.texts.s[j].slice(0, 10000)]);
     }
+    copyInfo = /TEXT/.test(type) && rows.at(-1)[0] === 'Metin' ? rows.at(-1)[1] : rows.map((r) => r.join(': ')).join('\n');
     const dl = el('dl');
     for (const [a, b] of rows) dl.append(el('dt', { textContent: a }), el('dd', { textContent: b }));
     box.replaceChildren(dl, el('div', { className: 'row' },
-      el('button', { textContent: 'Katmanı gizle', onclick: () => { if (type === 'INSERT') scene.layers[li].frozen = true; setLayer(li, false); select(null); } }),
-      el('button', { textContent: 'Yalnız bu katman', onclick: () => isolate(li) })));
+      el('button', { textContent: 'Katmanı gizle', title: 'H', onclick: hideSelected }),
+      el('button', { textContent: 'Yalnız bu katman', title: 'Y', onclick: () => isolate(li) })));
   }
   paint();
 }
 
 // ---------- Katmanlar ----------
 const LAYER_ROWS = [];
+const selectedLayer = () => scene.spaces[selected.index].ents.layer[selected.ent];
+function hideSelected() {
+  if (!selected) return;
+  const s = scene.spaces[selected.index], l = scene.layers[selectedLayer()];
+  mark();
+  if (scene.typeNames[s.ents.type[selected.ent]] === 'INSERT') l.frozen = true; // bloğun başka katmanlardaki parçaları da gizlensin
+  l.off = true; syncLayers(); select(null);
+}
 function buildLayers() {
   LAYER_ROWS.length = 0;
   const order = scene.layers.map((_, i) => i).sort((a, b) => scene.layers[a].name.localeCompare(scene.layers[b].name, 'tr', { numeric: true }));
@@ -325,12 +388,13 @@ function syncLayers() {
   for (const r of LAYER_ROWS) { const l = scene.layers[r.i]; r.box.checked = !l.off && !l.frozen; }
   renderer.updateLayers(); paint();
 }
-function setLayer(i, on) { const l = scene.layers[i]; l.off = !on; if (on) l.frozen = false; syncLayers(); }
-function isolate(i) { scene.layers.forEach((l, k) => { l.off = k !== i; if (k === i) l.frozen = false; }); syncLayers(); }
+function setLayer(i, on) { mark(); const l = scene.layers[i]; l.off = !on; if (on) l.frozen = false; syncLayers(); }
+function isolate(i) { mark(); scene.layers.forEach((l, k) => { l.off = k !== i; if (k === i) l.frozen = false; }); syncLayers(); }
 $('lfilter').oninput = () => { const q = fold($('lfilter').value); for (const r of LAYER_ROWS) r.li.hidden = !r.key.includes(q); };
 for (const b of document.querySelectorAll('[data-all]')) {
   b.onclick = () => {
     const m = b.dataset.all;
+    mark();
     for (const r of LAYER_ROWS) if (!r.li.hidden) Object.assign(scene.layers[r.i], m === 'r' ? original[r.i] : m === '0' ? { off: true } : { off: false, frozen: false });
     syncLayers();
   };
@@ -367,7 +431,7 @@ function goHit(n) {
 $('q').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { searchTimer = 0; runSearch(); }, 120); };
 $('q').onkeydown = (e) => {
   if (e.key === 'Enter' && searchTimer) { clearTimeout(searchTimer); searchTimer = 0; runSearch(); }
-  if (e.key === 'Enter' && hits.length) { e.preventDefault(); goHit((hitAt + (e.shiftKey ? hits.length - 1 : 1) + (hitAt < 0 && e.shiftKey ? 1 : 0)) % hits.length); } };
+  if (e.key === 'Enter' && hits.length) { e.preventDefault(); nextHit(e.shiftKey); } };
 
 function panel(name) {
   const same = !$('panel').hidden && !$(`p-${name}`).hidden;
@@ -500,7 +564,7 @@ function setTheme(t) {
   theme = t; document.documentElement.dataset.theme = String(t);
   document.querySelector('meta[name="theme-color"]').content = t ? '#f3f4f6' : '#242a32';
   if (renderer) renderer.theme = t;
-  try { localStorage.setItem('ozalit.zemin', String(t)); } catch { /* önemsiz */ }
+  try { localStorage.setItem('euclid.zemin', String(t)); } catch { /* önemsiz */ }
   paint();
 }
 
@@ -552,7 +616,7 @@ glc.onpointerup = glc.onpointercancel = (e) => {
     }
   down = null;
 };
-function pan(dx, dy) { const v = view(); v.x -= dx / v.s; v.y += dy / v.s; fitAll = false; paint(); }
+function pan(dx, dy) { keepView(); const v = view(); v.x -= dx / v.s; v.y += dy / v.s; fitAll = false; paint(); }
 function coords(p) {
   const fr = frameFor(tool && lock ? lock.vp : viewportAt(...p)), s = scene.spaces[fr.index], [x, y] = tool && hover ? [hover.x, hover.y] : fr.in(...p), f = (n) => n.toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
   $('coord').textContent = `X ${f(x + s.origin[0])}   Y ${f(y + s.origin[1])}`;
@@ -565,27 +629,51 @@ glc.addEventListener('wheel', (e) => {
 glc.ondblclick = () => { if (!tool && view()) fit(false); };
 glc.oncontextmenu = (e) => e.preventDefault();
 
+const nextHit = (back) => goHit((hitAt + (back ? hits.length - 1 : 1) + (hitAt < 0 && back ? 1 : 0)) % hits.length);
+const turnTab = (d) => { const n = scene.spaces.length; if (n > 1) activate((active + d + n) % n); };
+const showKeys = () => $('keys').showModal();
+$('keysbtn').onclick = showKeys;
+$('keys').onclick = (e) => { if (e.target === $('keys')) $('keys').close(); }; // pencerenin dışına tıklayınca
+// Ctrl+C: seçili yazı yoksa ölçü sonucu ya da seçili nesnenin bilgisi kopyalanır.
+document.addEventListener('copy', (e) => {
+  const text = tool && pts.length > 1 ? result : copyInfo;
+  if (!text || /INPUT|SELECT/.test(e.target.tagName) || String(getSelection())) return;
+  e.preventDefault(); e.clipboardData.setData('text/plain', text);
+  toast('Panoya kopyalandı.');
+});
 window.addEventListener('keydown', (e) => {
-  const k = e.key.toLowerCase(), typing = /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'checkbox';
-  if (e.ctrlKey || e.metaKey) {
-    if (e.altKey || e.shiftKey) return;
-    if (k === 'o') { e.preventDefault(); $('file').click(); }
-    else if (scene && k === 'f') { e.preventDefault(); if ($('panel').hidden || $('p-search').hidden) panel('search'); else $('q').focus(); $('q').select(); }
-    else if (scene && k === 'p') { e.preventDefault(); print(); }
+  const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, typing = /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'checkbox';
+  if ($('keys').open) return;
+  if (k === 'f1' || (k === '?' && !typing && !ctrl)) { e.preventDefault(); showKeys(); return; }
+  if (ctrl) {
+    if (e.altKey || (e.shiftKey && k !== 'z')) return;
+    const map = {
+      o: () => $('file').click(),
+      ...(scene && {
+        f: () => { if ($('panel').hidden || $('p-search').hidden) panel('search'); else $('q').focus(); $('q').select(); },
+        p: print, s: savePng,
+        ...(!typing && { z: () => (e.shiftKey ? travel(future, past) : travel(past, future)), y: () => travel(future, past) }),
+      }),
+    };
+    if (Object.hasOwn(map, k)) { e.preventDefault(); map[k](); }
     return;
   }
+  if (k === 'f3' && hits.length) { e.preventDefault(); nextHit(e.shiftKey); return; }
   if (e.key === 'Escape') {
-    if (tool && pts.length) { pts = []; lock = null; hint(); paint(); } else if (tool) setTool(null); else if (selected) select(null); else if (!$('panel').hidden) panel($('p-layers').hidden ? 'search' : 'layers');
+    if (tool && pts.length) clearMeasure(); else if (tool) setTool(null); else if (selected) select(null); else if (!$('panel').hidden) panel($('p-layers').hidden ? 'search' : 'layers');
     return;
   }
   if (typing || e.altKey || !scene) return;
-  if (tool && e.key === 'Backspace') { e.preventDefault(); pts.pop(); if (!pts.length) lock = null; hint(); paint(); return; }
-  const c = [glc.clientWidth / 2, glc.clientHeight / 2], step = 80;
+  if (tool && e.key === 'Backspace') { e.preventDefault(); dropPoint(); return; }
+  const c = [glc.clientWidth / 2, glc.clientHeight / 2], step = e.shiftKey ? 320 : 80, onCanvas = e.target === glc || e.target === document.body;
   const map = {
-    f: ACTIONS.fit, m: ACTIONS.dist, a: ACTIONS.area, l: ACTIONS.layers, b: ACTIONS.theme, '+': () => zoomAt(...c, 1.4), '=': () => zoomAt(...c, 1.4), '-': () => zoomAt(...c, 1 / 1.4),
+    f: ACTIONS.fit, z: () => (e.shiftKey ? stepView(ahead, trail) : stepView(trail, ahead)),
+    ...(selected && { h: hideSelected, y: () => isolate(selectedLayer()) }), t: () => document.querySelector('[data-all="1"]').click(),
+    ...(onCanvas && { enter: endMeasure, home: () => fit(false), pageup: () => turnTab(-1), pagedown: () => turnTab(1) }),
+    m: ACTIONS.dist, a: ACTIONS.area, l: ACTIONS.layers, b: ACTIONS.theme, '+': () => zoomAt(...c, 1.4), '=': () => zoomAt(...c, 1.4), '-': () => zoomAt(...c, 1 / 1.4),
     arrowleft: () => pan(step, 0), arrowright: () => pan(-step, 0), arrowup: () => pan(0, step), arrowdown: () => pan(0, -step),
   };
-  if (map[k] && !(k.startsWith('arrow') && e.target !== glc && e.target !== document.body)) { e.preventDefault(); map[k](); }
+  if (Object.hasOwn(map, k) && !(k.startsWith('arrow') && !onCanvas)) { e.preventDefault(); map[k](); }
 });
 
 let drags = 0;
@@ -623,15 +711,17 @@ window.launchQueue?.setConsumer(async ({ files }) => { if (files?.length) openFi
 
 // ---------- İnternetsiz kullanım ----------
 if (embedded && !/^https?:$/.test(location.protocol)) { // file: veya Android'de content:
-  $('offinfo').textContent = `İnternetsiz sürüm ${__VERSION__}. Bu dosyayı istediğiniz bilgisayara veya USB belleğe kopyalayabilirsiniz.`;
+  $('offinfo').textContent = `İnternetsiz sürüm: Euclid ${__VERSION__} ${__SERIES__}. Bu dosyayı istediğiniz bilgisayara veya USB belleğe kopyalayabilirsiniz.`;
   $('dl').hidden = true;
 }
 if (!embedded && 'serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => { /* çevrimdışı kullanım olmaz, uygulama çalışır */ });
+  // Eski adresler (ozalit, hizli-dwg) kapandı: tarayıcıda kalan eski sürüm orada açılmayı sürdürmesin.
+  navigator.serviceWorker.getRegistrations().then((all) => { for (const r of all) if (/\/(ozalit|hizli-dwg)\/$/.test(r.scope)) r.unregister(); }, () => {});
 }
 let installer = null; // yalnız Chrome ve Edge bu olayı gönderir; diğerlerinde düğme görünmez
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installer = e; $('install').hidden = false; });
 window.addEventListener('appinstalled', () => { installer = null; $('install').hidden = true; });
 $('install').onclick = () => { installer?.prompt(); installer = null; $('install').hidden = true; }; // olay bir kez kullanılabilir
 
-window.ozalit = { openFile, version: __VERSION__, get state() { return { renderer, scene, view: view(), active }; } }; // geliştirici konsolu ve testler için
+window.euclid = { openFile, version: __VERSION__, get state() { return { renderer, scene, view: view(), active }; } }; // geliştirici konsolu ve testler için
