@@ -1,5 +1,7 @@
 // WebGL2 çizici. Yalnızca görünüm değişince çizer; görünmeyen parçaları GPU'ya hiç göndermez.
 
+import { say } from './i18n.js';
+
 const COMMON = `#version 300 es
 precision highp float; precision highp int;
 uniform highp usampler2D uStyles; uniform sampler2D uLayers;
@@ -79,7 +81,7 @@ export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
     const gl = this.gl = canvas.getContext('webgl2', { antialias: true, alpha: false, depth: false, powerPreference: 'high-performance' });
-    if (!gl) throw new Error('Bu tarayıcıda WebGL2 kapalı ya da desteklenmiyor. Güncel Chrome, Edge veya Firefox kullanın.');
+    if (!gl) throw new Error(say('Bu tarayıcıda WebGL2 kapalı ya da desteklenmiyor. Güncel Chrome, Edge veya Firefox kullanın.'));
     this.theme = 0;
     this.gpu = [];
     this.init();
@@ -97,7 +99,7 @@ export class Renderer {
     for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
       const s = gl.createShader(t);
       gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('Gölgelendirici hatası: ' + gl.getShaderInfoLog(s));
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(say('Gölgelendirici hatası: {0}', gl.getShaderInfoLog(s)));
     }
     gl.linkProgram(p);
     const u = {};
@@ -158,7 +160,7 @@ export class Renderer {
       };
     });
     gl.bindVertexArray(null);
-    if (gl.getError() === gl.OUT_OF_MEMORY) throw new Error('Ekran kartı belleği bu çizim için yetmedi.');
+    if (gl.getError() === gl.OUT_OF_MEMORY) throw new Error(say('Ekran kartı belleği bu çizim için yetmedi.'));
   }
 
   bindAttrs(o, first) {

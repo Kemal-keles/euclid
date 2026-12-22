@@ -2,6 +2,7 @@
 // { header, layers[], ltypes: Map, styles: Map, dimstyles: Map, blocks: Map, layouts[] }
 // Açılar her zaman radyandır; kapalı çoklu çizgilerde `closed: true` bulunur.
 
+import { say } from './i18n.js';
 import { key } from './key.js';
 
 const RAD = Math.PI / 180;
@@ -466,7 +467,7 @@ export function parseDxf(buffer) {
     else if (section === 'ENTITIES') readEntities(r, entities, 'ENDSEC');
     else if (section === 'OBJECTS') readObjects(r, db, rawLayouts);
   }
-  if (!sections) throw new Error('Geçerli bir DXF dosyası değil.');
+  if (!sections) throw new Error(say('Geçerli bir DXF dosyası değil.'));
   db.partial = !String.fromCharCode(...r.b.subarray(-64)).includes('EOF'); // sonu olmayan dosya yarım inmiş demektir
 
   const block = (name) => {

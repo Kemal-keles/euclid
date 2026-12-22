@@ -1,5 +1,6 @@
 // DWG okuma: LibreDWG (WebAssembly) -> dxf.js ile aynı "db" biçimi.
 import { Dwg_Object_Type as K, LibreDwg, createModule } from '@mlightcad/libredwg-web';
+import { say } from './i18n.js';
 import { key } from './key.js';
 
 let libPromise, readError = 0;
@@ -55,7 +56,7 @@ export const versionName = (magic) => DWG_VERSIONS[magic] || magic;
 
 export function parseDwg(lib, buffer) {
   const data = lib.dwg_read_data(buffer, 0);
-  if (!data) throw new Error('DWG dosyası okunamadı.');
+  if (!data) throw new Error(say('DWG dosyası okunamadı.'));
   let raw, skipped;
   try {
     raw = lib.convert(data);
