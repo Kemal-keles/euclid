@@ -1,0 +1,17 @@
+{
+  "name": "Hızlı DWG",
+  "short_name": "Hızlı DWG",
+  "description": "DWG ve DXF çizimlerini hızlıca açar; dosyalar cihazınızdan çıkmaz.",
+  "lang": "tr",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1b1f25",
+  "theme_color": "#1b1f25",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }],
+  "file_handlers": [
+    { "action": "./", "accept": { "application/acad": [".dwg", ".dwt", ".dws"], "application/dxf": [".dxf"] } }
+  ],
+  "launch_handler": { "client_mode": "navigate-new" }
+}

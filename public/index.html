@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="tr" data-theme="0">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="DWG ve DXF çizimlerini tarayıcıda hızlıca açın. Dosyalar cihazınızdan çıkmaz.">
+<meta name="theme-color" content="#1b1f25">
+<title>Hızlı DWG</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar">
+  <button id="open" class="primary" title="Dosya aç (Ctrl+O)">Dosya aç</button>
+  <div id="title"><b id="fname">Hızlı DWG</b><span id="fmeta"></span></div>
+  <nav aria-label="Araçlar">
+    <button data-act="fit" title="Çizimi ekrana sığdır (F) — ikinci basış uzaktaki nesneleri de kapsar" disabled><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Sığdır</span></button>
+    <button data-act="dist" title="Mesafe ölç (M)" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><path d="M3 16 16 3l5 5L8 21zM7 12l2 2M10 9l3 3M13 6l2 2"/></svg><span>Mesafe</span></button>
+    <button data-act="area" title="Alan ölç (A)" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><path d="M5 19 4 7l9-3 7 7-3 8zM4 7h.01M13 4h.01M20 11h.01M17 19h.01M5 19h.01"/></svg><span>Alan</span></button>
+    <button data-act="search" title="Çizimdeki yazılarda ara (Ctrl+F)" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span>Ara</span></button>
+    <button data-act="layers" title="Katmanlar (L)" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/></svg><span>Katmanlar</span></button>
+    <button data-act="theme" title="Görünüm: koyu / açık / siyah-beyaz (B)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17" fill="currentColor"/></svg><span>Zemin</span></button>
+    <button data-act="png" title="Görünen alanı PNG olarak kaydet" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg><span>PNG</span></button>
+    <button data-act="print" title="Görünen alanı yazdır / PDF kaydet (Ctrl+P)" disabled><svg viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z"/></svg><span>Yazdır</span></button>
+  </nav>
+</header>
+<main id="stage">
+  <canvas id="gl" tabindex="0" aria-label="Çizim alanı"></canvas>
+  <canvas id="over"></canvas>
+  <section id="empty">
+    <h1>DWG veya DXF dosyasını buraya bırakın</h1>
+    <p>Dosya internete gönderilmez; çizim yalnızca bu cihazda açılır.</p>
+    <button id="open2" class="primary">Dosya seç</button>
+    <dl>
+      <dt>Tekerlek</dt><dd>yakınlaş / uzaklaş</dd>
+      <dt>Sürükle</dt><dd>kaydır</dd>
+      <dt>Tıkla</dt><dd>nesne bilgisi</dd>
+      <dt>Çift tıkla</dt><dd>ekrana sığdır</dd>
+    </dl>
+  </section>
+  <section id="busy" hidden role="status"><div class="track"><i></i></div><p id="busytext">Açılıyor…</p><button id="cancel">Vazgeç</button></section>
+  <aside id="panel" hidden aria-label="Yan panel">
+    <div id="p-layers" hidden>
+      <input id="lfilter" type="search" placeholder="Katman süz" aria-label="Katman süz">
+      <div class="row"><button data-all="1">Hepsini aç</button><button data-all="0">Hepsini kapat</button><button data-all="r">Dosyadaki hali</button></div>
+      <ul id="llist"></ul>
+    </div>
+    <div id="p-search" hidden>
+      <input id="q" type="search" placeholder="Çizimdeki yazılarda ara" aria-label="Yazı ara">
+      <p id="qinfo" class="dim"></p>
+      <ul id="qlist"></ul>
+    </div>
+  </aside>
+  <aside id="info" hidden aria-label="Seçili nesne"></aside>
+  <div id="hint" hidden></div>
+  <div id="toast" hidden role="status"><p></p><button aria-label="Kapat">×</button></div>
+  <div id="drop" hidden>Bırakın, açılsın</div>
+</main>
+<footer id="foot">
+  <div id="tabs" role="tablist" aria-label="Sayfalar"></div>
+  <label id="unitbox" hidden>Birim <select id="unit"><option value="0">belirsiz</option><option value="4">mm</option><option value="5">cm</option><option value="6">m</option><option value="7">km</option><option value="1">inç</option><option value="2">ft</option></select></label>
+  <output id="coord"></output>
+</footer>
+<input id="file" type="file" accept=".dwg,.dxf,.dwt,.dws" hidden>
+<div id="printbox"></div>
+<script src="app.js" defer></script>
+</body>
+</html>
