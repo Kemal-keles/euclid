@@ -1,7 +1,7 @@
 {
   "name": "Euclid",
   "short_name": "Euclid",
-  "description": "DWG ve DXF çizimlerini hızlıca açar; dosyalar cihazınızdan çıkmaz.",
+  "description": "DWG ve DXF çizimlerini hızlıca açar; dosyalar cihazınızdan çıkmaz. Fast DWG and DXF viewer; files never leave your device.",
   "lang": "tr",
   "id": "./",
   "start_url": "./",

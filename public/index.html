@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="DWG ve DXF çizimlerini tarayıcıda hızlıca açın. Dosyalar cihazınızdan çıkmaz.">
+<meta name="description" content="DWG ve DXF çizimlerini tarayıcıda hızlıca açın, dosyalar cihazınızdan çıkmaz. Fast DWG and DXF viewer in your browser; files never leave your device.">
 <meta name="theme-color" content="#1b1f25">
 <title>Euclid</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -68,6 +68,7 @@
   <label id="unitbox" hidden>Birim <select id="unit"><option value="0">belirsiz</option><option value="4">mm</option><option value="5">cm</option><option value="6">m</option><option value="7">km</option><option value="1">inç</option><option value="2">ft</option></select></label>
   <output id="coord"></output>
   <button id="keysbtn" title="Klavye kısayolları (F1)">Kısayollar</button>
+  <button id="lang" lang="en" title="Switch to English">English</button>
 </footer>
 <dialog id="keys" aria-label="Klavye kısayolları">
   <form method="dialog"><h2>Klavye kısayolları</h2><button aria-label="Kapat">×</button></form>
