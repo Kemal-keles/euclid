@@ -1,4 +1,4 @@
-// node build.mjs [--serve]  ->  dist/ (PWA) + dist/hizli-dwg.html (tek dosya, internetsiz çalışır)
+// node build.mjs [--serve]  ->  dist/ (PWA) + dist/ozalit.html (tek dosya, internetsiz çalışır)
 import { build, context } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -27,7 +27,7 @@ const read = (f) => readFileSync(`dist/${f}`, 'utf8');
 const files = ['index.html', 'style.css', 'app.js', 'worker.js', 'libredwg-web.wasm', 'manifest.webmanifest', 'icon.svg'];
 const hash = createHash('sha256');
 for (const f of files) hash.update(readFileSync(`dist/${f}`));
-writeFileSync('dist/sw.js', read('sw.js').replace('__CACHE__', `hizli-dwg-${hash.digest('hex').slice(0, 12)}`).replace('__FILES__', JSON.stringify(['./', ...files])));
+writeFileSync('dist/sw.js', read('sw.js').replace('__CACHE__', `ozalit-${hash.digest('hex').slice(0, 12)}`).replace('__FILES__', JSON.stringify(['./', ...files])));
 
 // Tek dosyalık sürüm: her şey HTML'in içinde, ağ erişimi CSP ile tümüyle kapalı.
 const inline = (s) => s.replace(/<\/(script|style)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
@@ -41,7 +41,7 @@ const html = read('index.html')
     `<script type="text/plain" id="wasm-gz">${gzipSync(readFileSync(WASM), { level: 9 }).toString('base64')}</script>`,
     `<script>${inline(read('app.js'))}</script>`,
   ].join('\n'));
-writeFileSync('dist/hizli-dwg.html', html);
+writeFileSync('dist/ozalit.html', html);
 console.log(`dist/ hazır — v${version}, tek dosya: ${(html.length / 1048576).toFixed(1)} MB`);
 
 if (serve) {

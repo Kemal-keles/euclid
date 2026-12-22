@@ -1,12 +1,12 @@
-# Hızlı DWG
+# Ozalit
 
-Tarayıcıda çalışan, hızlı ve hafif **DWG / DXF görüntüleyici**. Şartname ve proje eklerindeki çizimleri AutoCAD kurmadan açmak, ölçmek ve yazdırmak için.
+Tarayıcıda çalışan, hızlı ve hafif **DWG / DXF görüntüleyici**. Şartname ve proje eklerindeki çizimleri AutoCAD kurmadan açmak, ölçmek ve yazdırmak için. Adını, projelerin mavi zeminli kopyasından alır.
 
-**Aç:** https://kemal-keles.github.io/hizli-dwg/
+**Aç:** https://kemal-keles.github.io/ozalit/
 
 - **Dosyanız bilgisayarınızdan çıkmaz.** Çizim tarayıcının içinde çözülür, hiçbir yere yüklenmez.
 - **Kurulum yok.** İlk açılıştan sonra internetsiz de çalışır; Chrome ve Edge'de uygulama olarak yüklenebilir.
-- **Tek dosyalık sürüm** (`hizli-dwg.html`, yaklaşık 3 MB): https://kemal-keles.github.io/hizli-dwg/hizli-dwg.html adresini farklı kaydedin, çift tıklayıp kullanın. İnternete kapalı ortamlar için uygundur; bu sürümde ağ erişimi tümüyle kapalıdır.
+- **Tek dosyalık sürüm** (`ozalit.html`, yaklaşık 3 MB): https://kemal-keles.github.io/ozalit/ozalit.html adresini farklı kaydedin, çift tıklayıp kullanın. İnternete kapalı ortamlar için uygundur; bu sürümde ağ erişimi tümüyle kapalıdır.
 
 ## Neler yapar
 
@@ -44,7 +44,7 @@ Resmî metraj, imalat veya teklif için ölçüleri yetkili çizimden doğrulay�
 npm install
 npm run dev     # http://localhost:5173
 npm test
-npm run build   # dist/ ve dist/hizli-dwg.html
+npm run build   # dist/ ve dist/ozalit.html
 ```
 
 `src/dxf.js` ve `src/dwg.js` dosyayı ortak bir yapıya çevirir, `src/build.js` bunu ekran kartı tamponlarına dönüştürür, `src/renderer.js` WebGL2 ile çizer. Çözme işi ayrı bir iş parçacığında (`src/worker.js`) yapılır. `test/make_samples.py` örnek çizimler üretir (`ezdxf` gerekir).
