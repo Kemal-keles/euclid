@@ -1,0 +1,43 @@
+name: Hata bildirimi
+description: Açılmayan, yanlış ya da eksik görünen çizimler ve diğer sorunlar
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Bu sayfa **herkese açıktır**. Gizli bir projeyi, müşteri bilgisini veya kişisel veriyi eklemeyin.
+  - type: textarea
+    id: sorun
+    attributes:
+      label: Ne oldu?
+      description: Ne yaptınız, ne beklediniz, ne gördünüz? Ekrandaki uyarı yazısını da ekleyin.
+    validations:
+      required: true
+  - type: input
+    id: dosya
+    attributes:
+      label: Dosya türü ve sürümü
+      description: Dosya açıldıysa adının altında yazar.
+      placeholder: DWG 2018, 4,2 MB
+  - type: dropdown
+    id: kullanim
+    attributes:
+      label: Nasıl kullanıyorsunuz?
+      options:
+        - Web sitesi
+        - Yerel dosya (Ozalit.html)
+        - Yüklenmiş uygulama
+    validations:
+      required: true
+  - type: input
+    id: tarayici
+    attributes:
+      label: Tarayıcı ve işletim sistemi
+      placeholder: Chrome 143, Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: ornek
+    attributes:
+      label: Örnek dosya veya ekran görüntüsü
+      description: Gizli olmayan küçük bir örnek, hatayı bulmayı çok kolaylaştırır. DWG dosyasını ZIP içinde ekleyin.
