@@ -8,13 +8,27 @@ uniform highp usampler2D uStyles; uniform sampler2D uLayers;
 uniform vec4 uM; uniform vec2 uT; uniform int uRow; uniform int uTheme;
 uvec4 styleAt(uint i) { i &= 0x7fffffffu; return texelFetch(uStyles, ivec2(int(i & 1023u), int(i >> 10)), 0); }
 bool hidden(uvec4 s) { return texelFetch(uLayers, ivec2(int(s.g), uRow), 0).r < .5 || texelFetch(uLayers, ivec2(int(s.b), uRow), 0).g < .5; }
-vec4 colorOf(uvec4 s) {
+// Koyu zeminde rengin tonunu koruyup parlaklığını, zeminle karşıtlığı en az 3,6:1 olacak kadar yükseltir.
+vec3 readable(vec3 c) {
+  c = pow(c, vec3(2.2));
+  float y = dot(c, vec3(.2126, .7152, .0722));
+  if (y < .2368) {
+    float want = .18 + .24 * y; // koyu tonlar birbirinden yine ayrılır
+    c *= clamp(.45 / max(max(c.r, max(c.g, c.b)), 1e-4), 1., max(1., want / max(y, 1e-4))); // önce kendi tonunda parlat
+    y = dot(c, vec3(.2126, .7152, .0722));
+    c = mix(c, vec3(1.), max(0., want - y) / (1. - y)); // yetmezse beyaz kat
+  }
+  return pow(c, vec3(1. / 2.2));
+}
+// thin: çizgi ya da yazı. Dolgular üstlerindeki yazıyı bastırmasın diye daha az açılır.
+vec4 colorOf(uvec4 s, bool thin) {
   vec3 c = vec3(float((s.r >> 16) & 255u), float((s.r >> 8) & 255u), float(s.r & 255u)) / 255.;
   float a = float(s.r >> 24) / 255., l = dot(c, vec3(.3, .59, .11));
   bool fg = (s.a & 0x10000u) != 0u;
   if (uTheme == 2) c = vec3(0.);
   else if (uTheme == 1) { if (fg) c = vec3(0.); else if (l > .5) c *= .5 / l; }
   else if (fg) c = vec3(.93);
+  else if (thin) c = readable(c);
   else if (l < .22) c = mix(c, vec3(1.), .28);
   return vec4(c, a);
 }
@@ -24,7 +38,7 @@ const vec4 OUT = vec4(2., 2., 2., 1.);
 const LINE_VS = `${COMMON}
 layout(location=0) in vec3 aP; layout(location=1) in uint aS;
 out float vU; flat out int vLt; flat out vec4 vC;
-void main() { uvec4 s = styleAt(aS); vU = aP.z; vLt = int(s.a & 0xffffu); vC = colorOf(s); gl_Position = hidden(s) ? OUT : place(aP.xy); }`;
+void main() { uvec4 s = styleAt(aS); vU = aP.z; vLt = int(s.a & 0xffffu); vC = colorOf(s, true); gl_Position = hidden(s) ? OUT : place(aP.xy); }`;
 const LINE_FS = `#version 300 es
 precision highp float; precision highp int;
 in float vU; flat in int vLt; flat in vec4 vC; out vec4 o;
@@ -46,7 +60,7 @@ void main() {
 }`;
 const FILL_VS = `${COMMON}
 layout(location=0) in vec2 aP; layout(location=1) in uint aS; flat out vec4 vC;
-void main() { uvec4 s = styleAt(aS); vC = colorOf(s);
+void main() { uvec4 s = styleAt(aS); vC = colorOf(s, false);
   if (uTheme == 2 && (s.a & 0x10000u) == 0u) vC.rgb = vec3(.62); // siyah-beyazda dolgular üstündeki yazıyı örtmesin
   gl_Position = hidden(s) ? OUT : place(aP); }`;
 const FILL_FS = `#version 300 es
@@ -56,7 +70,7 @@ layout(location=0) in vec2 aP; layout(location=1) in vec4 aXY; layout(location=2
 uniform vec2 uAtlas; uniform vec2 uHalf; out vec2 vT; flat out vec4 vC;
 void main() {
   uvec4 s = styleAt(aS); vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  vC = colorOf(s); vT = (vec2(aUV.xy) + vec2(q.x, 1. - q.y) * vec2(aUV.zw)) / uAtlas;
+  vC = colorOf(s, true); vT = (vec2(aUV.xy) + vec2(q.x, 1. - q.y) * vec2(aUV.zw)) / uAtlas;
   vec2 h = (uM.xy * aXY.z + uM.zw * aXY.w) * uHalf;
   gl_Position = hidden(s) || dot(h, h) < 4. ? OUT : place(aP + aXY.xy * q.x + aXY.zw * q.y);
 }`;
