@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@mlightcad/libredwg-web": "0.9.16",
-    "earcut": "3.2.5"
+    "earcut": "3.3.0"
   },
   "devDependencies": {
     "esbuild": "0.28.2"
